@@ -31,14 +31,16 @@ namespace FinanceiroApi.Models
         [StringLength(30)]
         public string Origem { get; set; } = string.Empty;
 
-        [Column(TypeName = "decimal(10,2)")]
+
+        [Column(TypeName = "decimal(12,3)")]
         public decimal Quantidade { get; set; }
 
-        [Column(TypeName = "decimal(10,2)")]
+        [Column(TypeName = "decimal(12,3)")]
         public decimal QuantidadeAnterior { get; set; }
 
-        [Column(TypeName = "decimal(10,2)")]
+        [Column(TypeName = "decimal(12,3)")]
         public decimal QuantidadePosterior { get; set; }
+
 
         public DateTime DataMovimentacao { get; set; }
             = DateTime.UtcNow;

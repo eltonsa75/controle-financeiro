@@ -99,7 +99,7 @@
       <div>
         <small>Quantidade atual</small>
         <strong>
-          {{ item.quantidadeAtual | number:'1.0-2' }}
+          {{ item.quantidadeAtual | number:'1.0-3' }}
           {{ item.unidadeMedida }}
         </strong>
       </div>
@@ -107,7 +107,7 @@
       <div>
         <small>Mínimo crítico</small>
         <strong>
-          {{ item.quantidadeMinima | number:'1.0-2' }}
+          {{ item.quantidadeMinima | number:'1.0-3' }}
           {{ item.unidadeMedida }}
         </strong>
       </div>
@@ -179,13 +179,13 @@
                 <div class="d-flex align-items-center justify-content-center gap-2">
                   <button class="btn btn-outline-secondary btn-xs py-0 px-2 fw-bold" (click)="ajustarQtd(item, -1)" [disabled]="item.quantidadeAtual <= 0">-</button>
                   <span class="fw-bold mx-1 fs-5" [ngClass]="{'text-danger': isItemCritico(item)}">
-                    {{ item.quantidadeAtual | number:'1.0-2' }} <small class="text-muted font-monospace fs-6">{{ item.unidadeMedida }}</small>
+                    {{ item.quantidadeAtual | number:'1.0-3' }} <small class="text-muted font-monospace fs-6">{{ item.unidadeMedida }}</small>
                   </span>
                   <button class="btn btn-outline-secondary btn-xs py-0 px-2 fw-bold" (click)="ajustarQtd(item, 1)">+</button>
                 </div>
               </td>
               <td class="text-center text-muted fw-semibold">
-                {{ item.quantidadeMinima | number:'1.0-2' }} <small class="font-monospace">{{ item.unidadeMedida }}</small>
+                {{ item.quantidadeMinima | number:'1.0-3' }} <small class="font-monospace">{{ item.unidadeMedida }}</small>
               </td>
               <td class="text-center">
                 <span class="badge rounded-pill px-3 py-2" [ngClass]="isItemCritico(item) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-success-subtle text-success border border-success-subtle'">
@@ -243,14 +243,14 @@
             <input type="text" class="form-control" formControlName="nome">
           </div>
           <div class="row">
-            <div class="col-md-6 mb-3"><label class="form-label fw-bold">Qtd Atual</label><input type="number" step="0.01" class="form-control" formControlName="quantidadeAtual"></div>
-            <div class="col-md-6 mb-3"><label class="form-label fw-bold">Mínimo</label><input type="number" step="0.01" class="form-control" formControlName="quantidadeMinima"></div>
+            <div class="col-md-6 mb-3"><label class="form-label fw-bold">Qtd Atual</label><input type="number" step="0.001" class="form-control" formControlName="quantidadeAtual"></div>
+            <div class="col-md-6 mb-3"><label class="form-label fw-bold">Mínimo</label><input type="number" step="0.001" class="form-control" formControlName="quantidadeMinima"></div>
           </div>
           <div class="row">
             <div class="col-md-5 mb-3">
               <label class="form-label fw-bold">Unidade</label>
               <select class="form-select" formControlName="unidadeMedida">
-                <option value="un">Unidade</option><option value="kg">Quilo</option><option value="lt">Litro</option><option value="pct">Pacote</option>
+                <option value="un">Unidade</option><option value="kg">Quilograma</option><option value="g">Grama</option><option value="lt">Litro</option><option value="ml">Mililitro</option><option value="pc">Peça</option><option value="cx">Caixa</option><option value="pct">Pacote</option><option value="dz">Dúzia</option>
               </select>
             </div>
             <div class="col-md-7 mb-3">

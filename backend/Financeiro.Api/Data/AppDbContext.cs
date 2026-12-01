@@ -94,14 +94,16 @@ namespace FinanceiroApi.Data
                       .IsRequired()
                       .HasMaxLength(30);
 
+
                 entity.Property(e => e.Quantidade)
-                      .HasPrecision(10, 2);
+                      .HasPrecision(12, 3);
 
                 entity.Property(e => e.QuantidadeAnterior)
-                      .HasPrecision(10, 2);
+                      .HasPrecision(12, 3);
 
                 entity.Property(e => e.QuantidadePosterior)
-                      .HasPrecision(10, 2);
+                      .HasPrecision(12, 3);
+
 
                 entity.Property(e => e.DataMovimentacao)
                       .IsRequired();

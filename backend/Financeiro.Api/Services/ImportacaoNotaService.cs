@@ -15,12 +15,19 @@ namespace FinanceiroApi.Services
         private readonly CultureInfo _culturaBr = new CultureInfo("pt-BR");
         private readonly IConfiguration _configuration;
 
+        // CI-022 - Validação dos dados da nota fiscal
+        private readonly NotaFiscalValidationService _notaFiscalValidationService;
+
         public ImportacaoNotaService(
             IDbContextFactory<AppDbContext> contextFactory,
-            IConfiguration configuration)
+            IConfiguration configuration,
+            NotaFiscalValidationService notaFiscalValidationService)
         {
             _contextFactory = contextFactory;
             _configuration = configuration;
+
+            // CI-022
+            _notaFiscalValidationService = notaFiscalValidationService;
         }
 
         // ============================================================
@@ -74,6 +81,107 @@ namespace FinanceiroApi.Services
                         content
                     );
 
+                    // CI-022 - Preserva mensagens de validação conhecidas do Python
+                    if (respostaPython.StatusCode ==
+                        System.Net.HttpStatusCode.UnprocessableEntity)
+                    {
+                        var conteudoErroPython =
+                            await respostaPython.Content.ReadAsStringAsync();
+
+                        string mensagemValidacao =
+                            "O documento enviado não foi reconhecido " +
+                            "como uma nota fiscal válida.";
+
+                        try
+                        {
+                            using var documentoErro =
+                                System.Text.Json.JsonDocument.Parse(conteudoErroPython);
+
+                            if (documentoErro.RootElement.ValueKind ==
+                                    System.Text.Json.JsonValueKind.Object &&
+                                documentoErro.RootElement.TryGetProperty(
+                                    "detail", out var detalhe) &&
+                                detalhe.ValueKind ==
+                                    System.Text.Json.JsonValueKind.String)
+                            {
+                                var mensagemPython = detalhe.GetString();
+
+                                // Permite somente mensagens conhecidas e seguras.
+                                mensagemValidacao = mensagemPython switch
+                                {
+                                    "O arquivo PDF está corrompido ou possui uma estrutura inválida."
+                                        => mensagemPython,
+
+                                    "O arquivo PDF está protegido por senha."
+                                        => mensagemPython,
+
+                                    "O arquivo PDF não permite a extração de texto."
+                                        => mensagemPython,
+
+                                    "Não foi possível identificar a data de emissão."
+                                        => mensagemPython,
+
+                                    "A data de emissão da nota fiscal é inválida."
+                                        => mensagemPython,
+
+                                    "A nota fiscal possui uma data de emissão futura."
+                                        => mensagemPython,
+
+                                    "Não foi possível identificar o estabelecimento da nota fiscal."
+                                        => mensagemPython,
+
+                                    "Não foi possível concluir a extração de todos os produtos da nota fiscal."
+                                        => mensagemPython,
+
+                                    "Não foi possível identificar a quantidade de um produto."
+                                        => mensagemPython,
+
+                                    "A nota fiscal contém uma quantidade inválida."
+                                        => mensagemPython,
+
+                                    "A nota fiscal contém um preço unitário inválido."
+                                        => mensagemPython,
+
+                                    "A nota fiscal contém um produto com extração incompleta."
+                                        => mensagemPython,
+
+                                    "Nenhum produto válido foi identificado na nota fiscal."
+                                        => mensagemPython,
+
+                                    "O valor total dos produtos da nota fiscal é inválido."
+                                        => mensagemPython,
+
+                                    "O subtotal da nota fiscal é inválido."
+                                        => mensagemPython,
+
+                                    "O desconto da nota fiscal é inválido."
+                                        => mensagemPython,
+
+                                    "O valor pago da nota fiscal é inválido."
+                                        => mensagemPython,
+
+                                    "O total dos produtos extraídos não corresponde ao subtotal informado na nota fiscal."
+                                        => mensagemPython,
+
+                                    _ => mensagemValidacao
+                                };
+                            }
+                        }
+                        catch (System.Text.Json.JsonException)
+                        {
+                            Console.WriteLine(
+                                "[CI-022] Resposta de validação do Python inválida."
+                            );
+                        }
+
+                        Console.WriteLine(
+                            $"[CI-022] Documento rejeitado: {mensagemValidacao}"
+                        );
+
+                        throw new System.ComponentModel.DataAnnotations
+                            .ValidationException(mensagemValidacao);
+                    }
+
                     if (!respostaPython.IsSuccessStatusCode)
                     {
                         var erroPython =
@@ -119,11 +227,17 @@ namespace FinanceiroApi.Services
                             jsonOptions
                         );
 
-                    if (dadosMapeados == null)
+                    // ====================================================
+                    // CI-022 - VALIDAÇÃO DOS DADOS DA NOTA FISCAL
+                    // ====================================================
+
+                    var validacaoNota =
+                        _notaFiscalValidationService.Validar(dadosMapeados);
+
+                    if (!validacaoNota.Valido)
                     {
-                        throw new Exception(
-                            "O Python retornou um JSON vazio ou inválido."
-                        );
+                        throw new System.ComponentModel.DataAnnotations
+                            .ValidationException(validacaoNota.Mensagem);
                     }
 
                     // ====================================================
@@ -183,6 +297,7 @@ namespace FinanceiroApi.Services
                     // 5. ITENS
                     // ====================================================
 
+
                     lancamento.Itens =
                         (dadosMapeados.Itens ?? new List<ItemPythonDto>())
                         .Where(i => i != null)
@@ -193,11 +308,24 @@ namespace FinanceiroApi.Services
 
                             Quantidade = i.Quantidade,
 
+                            // CI-022 - Preserva a unidade extraída da nota fiscal
+                            Unidade = i.Unidade?.Trim().ToLowerInvariant(),
+
                             Preco = i.Preco,
 
                             Comprado = true
                         })
                         .ToList();
+
+                }
+                // CI-022 - Preserva a exceção de validação
+                catch (System.ComponentModel.DataAnnotations.ValidationException)
+                {
+                    Console.WriteLine(
+                        "[CI-022] Documento rejeitado na validação da nota fiscal."
+                    );
+
+                    throw;
                 }
                 catch (Exception ex)
                 {
@@ -240,13 +368,19 @@ namespace FinanceiroApi.Services
                 tentativa.Descricao = lancamento.Descricao;
                 tentativa.DataEmissao = lancamento.DataEmissao;
                 tentativa.Data = lancamento.Data;
+
                 tentativa.Itens = lancamento.Itens.Select(item => new ItemLancamento
                 {
                     Descricao = item.Descricao,
                     Quantidade = item.Quantidade,
+
+                    // CI-022 - Preserva a unidade durante a operação transacional
+                    Unidade = item.Unidade,
+
                     Preco = item.Preco,
                     Comprado = item.Comprado
                 }).ToList();
+
 
                 var resultado = await PersistirNotaAsync(
                     context, tentativa, userId, dadosMapeados, textoBrutoDoPdf);
@@ -494,30 +628,55 @@ namespace FinanceiroApi.Services
                             it.Preco)
                     : 0;
 
+
             // ============================================================
             // 17. VALOR PAGO
+            // CI-022 - INTEGRAÇÃO FINANCEIRA PYTHON E .NET
             // ============================================================
 
+            // Prioriza o valor extraído pelo Python.
+            // Utiliza a extração do .NET como alternativa.
             decimal valorPago =
+                dadosMapeados?.ValorPago ??
                 ExtrairValorPago(
                     textoBrutoDoPdf,
                     somaItens
                 );
 
-            lancamento.Valor =
-                -Math.Abs(
-                    valorPago > 0
-                        ? valorPago
-                        : somaItens
-                );
+            // Validação financeira antes da persistência.
+            if (somaItens <= 0 || valorPago <= 0)
+            {
+                throw new System.ComponentModel.DataAnnotations
+                    .ValidationException(
+                        "A nota fiscal não possui um valor financeiro válido."
+                    );
+            }
+
+            // Registra o lançamento como despesa.
+            lancamento.Valor = -Math.Abs(valorPago);
 
             // Valores financeiros extraídos da nota fiscal.
             lancamento.Subtotal =
-                dadosMapeados?.Subtotal ??
-                (somaItens > 0 ? somaItens : (decimal?)null);
+                dadosMapeados?.Subtotal ?? somaItens;
 
             lancamento.Desconto =
                 dadosMapeados?.Desconto;
+
+            // Validação complementar do desconto.
+            if (lancamento.Desconto.HasValue &&
+                (lancamento.Desconto.Value < 0 ||
+                 lancamento.Desconto.Value > lancamento.Subtotal))
+            {
+                throw new System.ComponentModel.DataAnnotations
+                    .ValidationException(
+                        "O desconto informado na nota fiscal é inválido."
+                    );
+            }
+
+            Console.WriteLine(
+                "[CI-022] Integração financeira validada."
+            );
+
 
             // ============================================================
             // 18. VERIFICA SE A NOTA JÁ FOI IMPORTADA
@@ -1266,21 +1425,72 @@ namespace FinanceiroApi.Services
 
             foreach (var itemNota in lancamento.Itens)
             {
-                string descricaoNotaUpper =
-                    itemNota.Descricao.ToUpper();
 
+                // CI-022 - Normaliza o nome e a unidade do produto
+                string descricaoNota =
+                    CapitalizarTexto(itemNota.Descricao);
+
+                string unidadeNota =
+                    itemNota.Unidade?.Trim().ToLowerInvariant()
+                    ?? throw new System.ComponentModel.DataAnnotations.ValidationException(
+                        $"Unidade não identificada: {itemNota.Descricao}.");
+
+                // CI-022 - Localiza produtos com nome e unidade compatíveis
                 var itemEstoque =
-                    estoqueUsuario.FirstOrDefault(
-                        e =>
-                            descricaoNotaUpper.Contains(
-                                e.Nome.ToUpper()) ||
-                            e.Nome.ToUpper().Contains(
-                                descricaoNotaUpper));
+                    estoqueUsuario.FirstOrDefault(e =>
+                        string.Equals(
+                            e.Nome?.Trim(),
+                            descricaoNota,
+                            StringComparison.OrdinalIgnoreCase)
+                        &&
+                        string.Equals(
+                            e.UnidadeMedida?.Trim(),
+                            unidadeNota,
+                            StringComparison.OrdinalIgnoreCase));
+
+
+                decimal quantidade = (decimal)itemNota.Quantidade;
+
+                // CI-022 - Valida a precisão e os limites do MySQL
+                const decimal quantidadeMaxima = 999999999.999m;
+
+                if (quantidade <= 0m ||
+                    quantidade > quantidadeMaxima ||
+                    quantidade != Math.Round(quantidade, 3))
+                {
+                    throw new System.ComponentModel.DataAnnotations.ValidationException(
+                        $"Quantidade inválida para o produto '{itemNota.Descricao}'.");
+                }
+
+                // CI-022 - Evita ultrapassar o limite do estoque
+                if (itemEstoque != null &&
+                    itemEstoque.Ativo &&
+                    itemEstoque.QuantidadeAtual > quantidadeMaxima - quantidade)
+                {
+                    throw new System.ComponentModel.DataAnnotations.ValidationException(
+                        $"Quantidade máxima de estoque excedida para '{itemNota.Descricao}'.");
+                }
+
+                decimal quantidadeAnterior = 0m;
+                bool produtoReativado = false;
 
                 if (itemEstoque != null)
                 {
-                    itemEstoque.QuantidadeAtual +=
-                        (decimal)itemNota.Quantidade;
+                    if (!itemEstoque.Ativo)
+                    {
+                        // CI-022 - Reativa sem recuperar o saldo antigo
+                        itemEstoque.Ativo = true;
+                        produtoReativado = true;
+
+                        quantidadeAnterior = 0m;
+                        itemEstoque.QuantidadeAtual = quantidade;
+                    }
+                    else
+                    {
+                        // CI-022 - Atualiza o saldo do produto ativo
+                        quantidadeAnterior = itemEstoque.QuantidadeAtual;
+                        itemEstoque.QuantidadeAtual += quantidade;
+                    }
                 }
                 else
                 {
@@ -1337,13 +1547,15 @@ namespace FinanceiroApi.Services
                             QuantidadeAtual =
                                 (decimal)itemNota.Quantidade,
 
+
                             QuantidadeMinima = 1.00m,
 
-                            UnidadeMedida = "un",
-
+                            // CI-022 - Preserva a unidade de medida da nota fiscal
+                            UnidadeMedida = itemNota.Unidade
+                            ?? throw new System.ComponentModel.DataAnnotations.ValidationException(
+                                $"Unidade não identificada: {itemNota.Descricao}."),
                             CategoriaId =
-                                categoriaIdItem,
-
+                            categoriaIdItem,
                             UsuarioId = userId
                         };
 
@@ -1352,7 +1564,33 @@ namespace FinanceiroApi.Services
 
                     estoqueUsuario.Add(
                         novoItemDespensa);
+
+                    // CI-022 - Vincula o novo produto ao histórico
+                    itemEstoque = novoItemDespensa;
                 }
+
+                // CI-022 - Registra a movimentação da importação
+                var movimentacao = new EstoqueMovimentacao
+                {
+                    Estoque = itemEstoque,
+                    LancamentoId = lancamento.Id,
+                    UsuarioId = userId,
+
+                    Tipo = "Entrada",
+                    Origem = "ImportacaoNota",
+
+                    Quantidade = quantidade,
+                    QuantidadeAnterior = quantidadeAnterior,
+                    QuantidadePosterior = itemEstoque.QuantidadeAtual,
+
+                    DataMovimentacao = DateTime.UtcNow,
+
+                    Observacao = produtoReativado
+                        ? $"Produto reativado pela importação da nota #{lancamento.Id}"
+                        : $"Entrada automática pela importação da nota #{lancamento.Id}"
+                };
+
+                context.EstoqueMovimentacoes.Add(movimentacao);
             }
 
             await context.SaveChangesAsync();
@@ -1440,96 +1678,73 @@ namespace FinanceiroApi.Services
         // EXTRAI VALOR PAGO
         // ============================================================
 
+        // ============================================================
+        // CI-022 - EXTRAÇÃO SEGURA DO VALOR PAGO
+        // ============================================================
+
         private decimal ExtrairValorPago(
             string texto,
             decimal somaItens)
         {
             if (string.IsNullOrWhiteSpace(texto))
             {
+                throw new System.ComponentModel.DataAnnotations
+                    .ValidationException(
+                        "Não foi possível identificar o conteúdo da nota fiscal."
+                    );
+            }
+
+            const string moeda =
+                @"(\d{1,3}(?:\.\d{3})+,\d{2}|\d+[\.,]\d{2})(?![\d.,])";
+
+            string[] padroes =
+            {
+        $@"Valor\s+a\s+pagar\s*(?:R\$)?\s*:?\s*{moeda}",
+        $@"Valor\s+pago\s*(?:R\$)?\s*:?\s*{moeda}",
+        $@"Valor\s+total\s*(?:R\$)?\s*:?\s*{moeda}"
+    };
+
+            foreach (string padrao in padroes)
+            {
+                var match = Regex.Match(
+                    texto,
+                    padrao,
+                    RegexOptions.IgnoreCase);
+
+                if (!match.Success)
+                    continue;
+
+                decimal valor = ConverterParaDecimal(
+                    match.Groups[1].Value,
+                    _culturaBr);
+
+                if (valor <= 0)
+                {
+                    throw new System.ComponentModel.DataAnnotations
+                        .ValidationException(
+                            "O valor financeiro da nota fiscal é inválido."
+                        );
+                }
+
                 Console.WriteLine(
-                    $"[VALOR] Texto vazio. Usando soma dos itens: {somaItens:C2}"
+                    "[CI-022] Valor financeiro identificado."
                 );
-                return somaItens;
+
+                return valor;
             }
 
-            // Prioridade 1: valor efetivamente devido após descontos.
-            var matchValorAPagar =
-                Regex.Match(
-                    texto,
-                    @"Valor\s+a\s+pagar\s+R?\$?\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[\.,]\d{2})",
-                    RegexOptions.IgnoreCase);
-
-            if (matchValorAPagar.Success)
-            {
-                decimal valor =
-                    ConverterParaDecimal(
-                        matchValorAPagar.Groups[1].Value,
-                        _culturaBr);
-
-                if (valor > 0)
-                {
-                    Console.WriteLine(
-                        $"[VALOR] Valor a pagar encontrado: {valor:C2}"
-                    );
-                    return valor;
-                }
-            }
-
-            // Prioridade 2: valor pago quando o número aparece na mesma sequência.
-            var matchValorPago =
-                Regex.Match(
-                    texto,
-                    @"Valor\s+pago\s+R?\$?\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[\.,]\d{2})",
-                    RegexOptions.IgnoreCase);
-
-            if (matchValorPago.Success)
-            {
-                decimal valor =
-                    ConverterParaDecimal(
-                        matchValorPago.Groups[1].Value,
-                        _culturaBr);
-
-                if (valor > 0)
-                {
-                    Console.WriteLine(
-                        $"[VALOR] Valor pago encontrado: {valor:C2}"
-                    );
-                    return valor;
-                }
-            }
-
-            // Prioridade 3: total bruto.
-            var matchValorTotal =
-                Regex.Match(
-                    texto,
-                    @"Valor\s+total\s+R?\$?\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{2}|\d+[\.,]\d{2})",
-                    RegexOptions.IgnoreCase);
-
-            if (matchValorTotal.Success)
-            {
-                decimal valor =
-                    ConverterParaDecimal(
-                        matchValorTotal.Groups[1].Value,
-                        _culturaBr);
-
-                if (valor > 0)
-                {
-                    Console.WriteLine(
-                        $"[VALOR] Valor total encontrado: {valor:C2}"
-                    );
-                    return valor;
-                }
-            }
-
-            Console.WriteLine(
-                $"[VALOR] Usando soma dos itens: {somaItens:C2}"
-            );
-
-            return somaItens;
+            throw new System.ComponentModel.DataAnnotations
+                .ValidationException(
+                    "Não foi possível identificar o valor financeiro da nota fiscal."
+                );
         }
 
         // ============================================================
         // CONVERTE DECIMAL
+        // ============================================================
+
+        // ============================================================
+        // CI-022 - CONVERSÃO MONETÁRIA SEGURA
         // ============================================================
 
         private decimal ConverterParaDecimal(
@@ -1537,21 +1752,49 @@ namespace FinanceiroApi.Services
             CultureInfo cultura)
         {
             if (string.IsNullOrWhiteSpace(valor))
-                return 0;
+            {
+                throw new System.ComponentModel.DataAnnotations
+                    .ValidationException(
+                        "Valor monetário não identificado."
+                    );
+            }
 
-            string limpo =
-                Regex.Replace(
-                    valor,
-                    @"[^\d,]",
-                    "");
+            string limpo = valor
+                .Replace("R$", "")
+                .Trim();
 
-            return decimal.TryParse(
+            // Formato brasileiro: 1.250,90 ou 1250,90
+            if (Regex.IsMatch(
                 limpo,
-                NumberStyles.Any,
-                cultura,
-                out decimal res)
-                    ? res
-                    : 0;
+                @"^(?:\d{1,3}(?:\.\d{3})+|\d+),\d+$"))
+            {
+                limpo = limpo
+                    .Replace(".", "")
+                    .Replace(",", ".");
+            }
+
+            // Valida o formato numérico normalizado
+            if (!Regex.IsMatch(limpo, @"^\d+(?:\.\d+)?$"))
+            {
+                throw new System.ComponentModel.DataAnnotations
+                    .ValidationException(
+                        "Formato monetário inválido na nota fiscal."
+                    );
+            }
+
+            if (decimal.TryParse(
+                limpo,
+                NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture,
+                out decimal resultado))
+            {
+                return resultado;
+            }
+
+            throw new System.ComponentModel.DataAnnotations
+                .ValidationException(
+                    "Não foi possível converter o valor monetário."
+                );
         }
 
         // ============================================================

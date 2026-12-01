@@ -125,6 +125,10 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<FinanceiroRepository>();
 builder.Services.AddScoped<ImportacaoNotaService>();
 
+// CI-022 - Validação de PDFs e notas fiscais
+builder.Services.AddScoped<PdfValidationService>();
+builder.Services.AddScoped<NotaFiscalValidationService>();
+
 // CI-031 - Publicador RabbitMQ
 builder.Services.AddScoped<RabbitMqPublisher>();
 

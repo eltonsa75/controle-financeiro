@@ -1,3 +1,4 @@
+
 using System.Text.Json.Serialization;
 
 namespace Financeiro.Api.Models.DTO
@@ -9,6 +10,14 @@ namespace Financeiro.Api.Models.DTO
 
         [JsonPropertyName("quantidade")]
         public double Quantidade { get; set; }
+
+        // CI-022 - Unidade de medida padronizada
+        [JsonPropertyName("unidade")]
+        public string? Unidade { get; set; }
+
+        // CI-022 - Unidade original da nota fiscal
+        [JsonPropertyName("unidade_original")]
+        public string? UnidadeOriginal { get; set; }
 
         [JsonPropertyName("preco")]
         public decimal Preco { get; set; }

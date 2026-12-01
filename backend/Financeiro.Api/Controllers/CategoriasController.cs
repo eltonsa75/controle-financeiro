@@ -78,8 +78,11 @@ namespace FinanceiroApi.Controllers
 
                 var resultado = categorias.Select(c =>
                 {
+                    // CI-022 - Isolamento dos lançamentos por usuário
                     var query = _context.Lancamentos
-                        .Where(l => l.CategoriaId == c.Id
+                        .AsNoTracking()
+                        .Where(l => l.UsuarioId == usuarioId
+                                 && l.CategoriaId == c.Id
                                  && l.DataEmissao.Month == mes
                                  && l.DataEmissao.Year == ano);
 
@@ -152,26 +155,47 @@ namespace FinanceiroApi.Controllers
 
         // PUT: api/categorias/5
         [HttpPut("{id}")]
-        public async Task<IActionResult> PutCategoria(int id, [FromBody] Categoria model)
+        public async Task<IActionResult> PutCategoria(
+            int id, [FromBody] Categoria model)
         {
             try
             {
-                var usuarioId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("user_id")?.Value;
+                // 1. Identifica o usuário autenticado
+                var usuarioId =
+                    User.FindFirst(ClaimTypes.NameIdentifier)?.Value ??
+                    User.FindFirst("user_id")?.Value;
 
-                if (id != model.Id)
+                if (string.IsNullOrWhiteSpace(usuarioId))
                 {
-                    return BadRequest("O ID da URL não corresponde ao ID do objeto enviado.");
+                    return Unauthorized();
                 }
 
-                var categoriaExiste = await _context.Categorias
-                    .AnyAsync(c => c.Id == id && c.UsuarioId == usuarioId);
-
-                if (!categoriaExiste)
+                // 2. Valida o identificador
+                if (id <= 0 || id != model.Id)
                 {
-                    return NotFound("Categoria não encontrada ou sem permissão de edição.");
+                    return BadRequest(new
+                    {
+                        mensagem =
+                            "O ID da categoria é inválido ou não corresponde ao ID enviado."
+                    });
                 }
 
-                model.UsuarioId = usuarioId;
+                // 3. Busca a categoria do usuário autenticado
+                var categoria = await _context.Categorias
+                    .FirstOrDefaultAsync(c =>
+                        c.Id == id &&
+                        c.UsuarioId == usuarioId);
+
+                if (categoria == null)
+                {
+                    return NotFound(new
+                    {
+                        mensagem =
+                            "Categoria não encontrada ou sem permissão de edição."
+                    });
+                }
+
+                // 4. Valida os dados recebidos
                 ModelState.Remove(nameof(model.UsuarioId));
 
                 if (!ModelState.IsValid)
@@ -179,15 +203,46 @@ namespace FinanceiroApi.Controllers
                     return BadRequest(ModelState);
                 }
 
-                _context.Entry(model).State = EntityState.Modified;
+                if (string.IsNullOrWhiteSpace(model.Nome))
+                {
+                    return BadRequest(new
+                    {
+                        mensagem = "O nome da categoria é obrigatório."
+                    });
+                }
+
+                // 5. Atualiza somente os campos permitidos
+                categoria.Nome = model.Nome.Trim();
+                categoria.MetaMensal = model.MetaMensal;
+                categoria.CorHex = model.CorHex;
+                categoria.PalavrasChave = model.PalavrasChave;
+                categoria.Ordem = model.Ordem;
+
+                // O UsuarioId original permanece preservado
+
+                // 6. Persiste as alterações
                 await _context.SaveChangesAsync();
 
-                return Ok(model);
+                return Ok(categoria);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Conflict(new
+                {
+                    mensagem =
+                        "A categoria foi alterada ou removida durante a operação."
+                });
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Erro ao atualizar categoria: {ex.Message}");
-                return StatusCode(500, $"Erro interno ao atualizar: {ex.Message}");
+                Console.WriteLine(
+                    $"Erro ao atualizar categoria: {ex.Message}");
+
+                return StatusCode(500, new
+                {
+                    mensagem =
+                        "Ocorreu um erro interno ao atualizar a categoria."
+                });
             }
         }
 
@@ -256,20 +311,81 @@ namespace FinanceiroApi.Controllers
         [HttpDelete("{id}")]
         public async Task<IActionResult> DeleteCategoria(int id)
         {
-            var categoria = await _context.Categorias.FindAsync(id);
-            if (categoria == null) return NotFound();
+            // 1. Identifica o usuário autenticado
+            var usuarioId =
+                User.FindFirst(ClaimTypes.NameIdentifier)?.Value ??
+                User.FindFirst("user_id")?.Value;
 
-            // CORRIGIDO: Passando a condição dentro de AnyAsync e usando CategoriaId
-            bool temVinculos = await _context.Lancamentos.AnyAsync(l => l.CategoriaId == id);
-            if (temVinculos)
+            if (string.IsNullOrWhiteSpace(usuarioId))
             {
-                return BadRequest("Não é possível excluir esta categoria pois existem lançamentos vinculados a ela.");
+                return Unauthorized();
             }
 
-            _context.Categorias.Remove(categoria);
-            await _context.SaveChangesAsync();
+            // 2. Valida o identificador
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "Código da categoria inválido."
+                });
+            }
 
-            return NoContent();
+            // 3. Busca somente categorias do usuário
+            var categoria = await _context.Categorias
+                .FirstOrDefaultAsync(c =>
+                    c.Id == id &&
+                    c.UsuarioId == usuarioId);
+
+            if (categoria == null)
+            {
+                return NotFound(new
+                {
+                    mensagem = "Categoria não encontrada."
+                });
+            }
+
+            // 4. Verifica vínculos com lançamentos
+            bool temLancamentos = await _context.Lancamentos
+                .AnyAsync(l => l.CategoriaId == id);
+
+            if (temLancamentos)
+            {
+                return BadRequest(new
+                {
+                    mensagem =
+                        "Não é possível excluir esta categoria pois existem lançamentos vinculados a ela."
+                });
+            }
+
+            // 5. Verifica vínculos com o estoque
+            bool temEstoque = await _context.Estoques
+                .AnyAsync(e => e.CategoriaId == id);
+
+            if (temEstoque)
+            {
+                return BadRequest(new
+                {
+                    mensagem =
+                        "Não é possível excluir esta categoria pois existem produtos vinculados a ela."
+                });
+            }
+
+            // 6. Exclui a categoria
+            try
+            {
+                _context.Categorias.Remove(categoria);
+                await _context.SaveChangesAsync();
+
+                return NoContent();
+            }
+            catch (DbUpdateException)
+            {
+                return Conflict(new
+                {
+                    mensagem =
+                        "Não foi possível excluir a categoria. Verifique os registros vinculados."
+                });
+            }
         }
     }
 }

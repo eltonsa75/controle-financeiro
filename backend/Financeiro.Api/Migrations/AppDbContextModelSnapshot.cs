@@ -187,10 +187,10 @@ namespace Financeiro.Api.Migrations
                         .HasColumnType("varchar(100)");
 
                     b.Property<decimal>("QuantidadeAtual")
-                        .HasColumnType("decimal(10,2)");
+                        .HasColumnType("decimal(12,3)");
 
                     b.Property<decimal>("QuantidadeMinima")
-                        .HasColumnType("decimal(10,2)");
+                        .HasColumnType("decimal(12,3)");
 
                     b.Property<string>("UnidadeMedida")
                         .IsRequired()
@@ -236,16 +236,16 @@ namespace Financeiro.Api.Migrations
                         .HasColumnType("varchar(30)");
 
                     b.Property<decimal>("Quantidade")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
 
                     b.Property<decimal>("QuantidadeAnterior")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
 
                     b.Property<decimal>("QuantidadePosterior")
-                        .HasPrecision(10, 2)
-                        .HasColumnType("decimal(10,2)");
+                        .HasPrecision(12, 3)
+                        .HasColumnType("decimal(12,3)");
 
                     b.Property<string>("Tipo")
                         .IsRequired()

@@ -15,11 +15,13 @@ namespace FinanceiroApi.Models
         [StringLength(100)]
         public string Nome { get; set; } = string.Empty;
 
-        [Column(TypeName = "decimal(10,2)")]
+
+        [Column(TypeName = "decimal(12,3)")]
         public decimal QuantidadeAtual { get; set; }
 
-        [Column(TypeName = "decimal(10,2)")]
+        [Column(TypeName = "decimal(12,3)")]
         public decimal QuantidadeMinima { get; set; }
+
 
         [Required]
         [StringLength(10)]

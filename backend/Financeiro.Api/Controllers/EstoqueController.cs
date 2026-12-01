@@ -38,42 +38,89 @@ namespace FinanceiroApi.Controllers
 
         // POST: api/estoque
         [HttpPost]
-        public async Task<IActionResult> PostEstoque([FromBody] EstoqueDto dto)
+        public async Task<IActionResult> PostEstoque(
+            [FromBody] EstoqueDto dto)
         {
-            if (!ModelState.IsValid) return BadRequest(ModelState);
+            // 1. Identifica o usuário autenticado
+            var usuarioId = ObtemUsuarioId();
 
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
+            // 2. Valida os dados recebidos
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            // 3. Verifica se a categoria pertence ao usuário
+            var categoriaValida = await _context.Categorias
+                .AnyAsync(c =>
+                    c.Id == dto.CategoriaId &&
+                    c.UsuarioId == usuarioId);
+
+            if (!categoriaValida)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "Categoria inválida ou sem permissão de acesso."
+                });
+            }
+
+            // 4. Cria o produto
             var estoque = new Estoque
             {
-                Nome = dto.Nome,
+                Nome = dto.Nome.Trim(),
                 QuantidadeAtual = dto.QuantidadeAtual,
                 QuantidadeMinima = dto.QuantidadeMinima,
                 UnidadeMedida = dto.UnidadeMedida,
                 CategoriaId = dto.CategoriaId,
-                UsuarioId = ObtemUsuarioId()
+                UsuarioId = usuarioId,
+                Ativo = true
             };
 
+            // 5. Persiste o produto
             _context.Estoques.Add(estoque);
             await _context.SaveChangesAsync();
 
-            // Retorna 201 Created com a localização do novo item
-            return CreatedAtAction(nameof(GetEstoque), new { id = estoque.Id }, estoque);
+            return CreatedAtAction(
+                nameof(GetEstoque),
+                new { id = estoque.Id },
+                estoque);
         }
 
         // PUT: api/estoque/5
         [HttpPut("{id:int}")]
-        public async Task<IActionResult> PutEstoque(int id, [FromBody] Estoque model)
+        public async Task<IActionResult> PutEstoque(
+            int id,
+            [FromBody] EstoqueDto dto)
         {
+            // 1. Identifica o usuário autenticado
             var usuarioId = ObtemUsuarioId();
 
-            if (id <= 0 || id != model.Id)
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
+            // 2. Valida o identificador
+            if (id <= 0)
             {
                 return BadRequest(new
                 {
-                    mensagem = "O código informado não corresponde ao produto."
+                    mensagem = "Código do produto inválido."
                 });
             }
 
-            // Busca o produto existente e mantém o rastreamento pelo EF
+            // 3. Valida os dados recebidos
+            if (!ModelState.IsValid)
+            {
+                return BadRequest(ModelState);
+            }
+
+            // 4. Busca o produto ativo do usuário
             var item = await _context.Estoques
                 .FirstOrDefaultAsync(e =>
                     e.Id == id &&
@@ -88,25 +135,45 @@ namespace FinanceiroApi.Controllers
                 });
             }
 
-            ModelState.Remove(nameof(model.UsuarioId));
-            ModelState.Remove(nameof(model.Categoria));
-
-            if (!ModelState.IsValid)
+            // 5. Protege a unidade de medida
+            if (!string.Equals(
+                item.UnidadeMedida,
+                dto.UnidadeMedida,
+                StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(ModelState);
+                return BadRequest(new
+                {
+                    mensagem =
+                        "Não é permitido alterar a unidade de medida de um produto existente."
+                });
             }
 
-            // Atualiza somente os campos editáveis
-            item.Nome = model.Nome;
-            item.QuantidadeMinima = model.QuantidadeMinima;
-            item.UnidadeMedida = model.UnidadeMedida;
-            item.CategoriaId = model.CategoriaId;
+            // 6. Valida o proprietário da categoria
+            var categoriaValida = await _context.Categorias
+                .AnyAsync(c =>
+                    c.Id == dto.CategoriaId &&
+                    c.UsuarioId == usuarioId);
 
-            // Preserva os dados controlados pelo sistema:
+            if (!categoriaValida)
+            {
+                return BadRequest(new
+                {
+                    mensagem =
+                        "Categoria inválida ou sem permissão de acesso."
+                });
+            }
+
+            // 7. Atualiza somente os campos permitidos
+            item.Nome = dto.Nome.Trim();
+            item.QuantidadeMinima = dto.QuantidadeMinima;
+            item.CategoriaId = dto.CategoriaId;
+
+            // 8. Preserva os campos controlados pelo sistema:
             // item.Id
             // item.UsuarioId
             // item.Ativo
             // item.QuantidadeAtual
+            // item.UnidadeMedida
 
             await _context.SaveChangesAsync();
 
@@ -115,19 +182,114 @@ namespace FinanceiroApi.Controllers
 
         // 🎯 DIFERENCIAL: Atualização rápida de quantidade (+1 ou -1) direto na linha da tabela
         // PATCH: api/estoque/5/ajustar?valor=-1
+        // ============================================================
+        // CI-022 - AJUSTE DE ESTOQUE COM HISTÓRICO DE MOVIMENTAÇÃO
+        // ============================================================
+
         [HttpPatch("{id}/ajustar")]
-        public async Task<IActionResult> AjustarQuantidade(int id, [FromQuery] decimal valor)
+        public async Task<IActionResult> AjustarQuantidade(
+            int id,
+            [FromQuery] decimal valor)
         {
             var usuarioId = ObtemUsuarioId();
-            var item = await _context.Estoques.FirstOrDefaultAsync(e => e.Id == id && e.UsuarioId == usuarioId);
 
-            if (item == null) return NotFound("Item não encontrado.");
+            // 1. Valida o usuário autenticado
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
 
-            item.QuantidadeAtual += valor;
+            // 2. Valida o identificador do produto
+            if (id <= 0)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "Código do produto inválido."
+                });
+            }
 
-            if (item.QuantidadeAtual < 0) item.QuantidadeAtual = 0; // Impede estoque negativo na despensa
+            // 3. Valida a quantidade informada
+            if (valor == 0 ||
+                valor != Math.Round(valor, 3) ||
+                Math.Abs(valor) > 999999999.999m)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "Quantidade de ajuste inválida."
+                });
+            }
 
+            // 4. Busca somente produtos ativos do usuário
+            var item = await _context.Estoques
+                .FirstOrDefaultAsync(e =>
+                    e.Id == id &&
+                    e.UsuarioId == usuarioId &&
+                    e.Ativo);
+
+            if (item == null)
+            {
+                return NotFound(new
+                {
+                    mensagem = "Produto não encontrado ou inativo."
+                });
+            }
+
+            // 5. Preserva a quantidade anterior
+            decimal quantidadeAnterior = item.QuantidadeAtual;
+
+            // 6. Calcula a nova quantidade
+            decimal quantidadePosterior =
+                Math.Max(0m, quantidadeAnterior + valor);
+
+            // 7. Valida o limite do DECIMAL(12,3)
+            if (quantidadePosterior > 999999999.999m)
+            {
+                return BadRequest(new
+                {
+                    mensagem = "Quantidade acima do limite permitido."
+                });
+            }
+
+            // 8. Calcula a movimentação efetivamente realizada
+            decimal quantidadeMovimentada =
+                quantidadePosterior - quantidadeAnterior;
+
+            if (quantidadeMovimentada == 0)
+            {
+                return Ok(item);
+            }
+
+            // 9. Atualiza o estoque
+            item.QuantidadeAtual = quantidadePosterior;
+
+            // 10. Registra o histórico
+            var movimentacao = new EstoqueMovimentacao
+            {
+                EstoqueId = item.Id,
+                LancamentoId = null,
+                UsuarioId = usuarioId,
+
+                Tipo = quantidadeMovimentada > 0
+                    ? "Entrada"
+                    : "Saida",
+
+                Origem = "Manual",
+
+                Quantidade = Math.Abs(quantidadeMovimentada),
+                QuantidadeAnterior = quantidadeAnterior,
+                QuantidadePosterior = quantidadePosterior,
+
+                DataMovimentacao = DateTime.UtcNow,
+
+                Observacao =
+                    $"Ajuste manual do produto '{item.Nome}'."
+            };
+
+            _context.EstoqueMovimentacoes.Add(movimentacao);
+
+            // 11. Persiste estoque e histórico juntos
             await _context.SaveChangesAsync();
+
             return Ok(item);
         }
 

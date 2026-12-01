@@ -122,42 +122,156 @@ export class EstoqueComponent implements OnInit {
   }
 
   ajustarQtd(item: ItemEstoque, valor: number): void {
-    this.estoqueService.ajustarQuantidade(item.id, valor).subscribe(() => this.carregarEstoque());
-  }
+
+  // CI-022 - Ajuste conforme a unidade de medida
+  const unidade = (item.unidadeMedida || '')
+    .trim()
+    .toLowerCase();
+
+  const incremento =
+    unidade === 'kg' || unidade === 'lt'
+      ? 0.100
+      : 1;
+
+  const quantidadeAjuste = Number(
+    (valor * incremento).toFixed(3)
+  );
+
+  this.estoqueService
+    .ajustarQuantidade(item.id, quantidadeAjuste)
+    .subscribe({
+      next: () => {
+        this.carregarEstoque();
+      },
+      error: (err) => {
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro ao ajustar estoque',
+          text: err.error?.mensagem ||
+            'Não foi possível atualizar a quantidade.'
+        });
+      }
+    });
+}
+
+  // ============================================================
+  // CI-022 - CADASTRO E EDIÇÃO SEGURA DO ESTOQUE
+  // ============================================================
 
   abrirModalNovoItem(): void {
-    this.formEstoque.reset({ id: null, quantidadeAtual: 0, quantidadeMinima: 1, unidadeMedida: 'un', categoriaId: '' });
+
+    // Habilita os campos para um novo cadastro
+    this.formEstoque.get('unidadeMedida')?.enable();
+    this.formEstoque.get('quantidadeAtual')?.enable();
+
+    this.formEstoque.reset({
+      id: null,
+      nome: '',
+      quantidadeAtual: 0,
+      quantidadeMinima: 1,
+      unidadeMedida: 'un',
+      categoriaId: ''
+    });
+
     this.exibirModalBootstrap();
   }
 
-  editar(item: ItemEstoque): void { this.formEstoque.patchValue(item); this.exibirModalBootstrap(); }
+  editar(item: ItemEstoque): void {
 
-salvarItem(): void {
-    if (this.formEstoque.invalid) return;
+    this.formEstoque.reset();
+    this.formEstoque.patchValue(item);
 
-    const rawValues = this.formEstoque.value;
+    // Protege os campos controlados pelo estoque
+    this.formEstoque.get('unidadeMedida')?.disable();
+    this.formEstoque.get('quantidadeAtual')?.disable();
 
-    // Ajuste aqui: adicionamos o campo 'model' e forçamos 'usuarioId' para string
+    this.exibirModalBootstrap();
+  }
+
+  salvarItem(): void {
+
+    if (this.formEstoque.invalid) {
+      this.formEstoque.markAllAsTouched();
+      return;
+    }
+
+    // Inclui os campos desabilitados na edição
+    const rawValues = this.formEstoque.getRawValue();
+
+    // Envia somente os campos necessários para a API
     const itemParaEnviar = {
-      ...rawValues,
       id: rawValues.id || undefined,
-      model: rawValues.nome, // Mapeando 'nome' para 'model' se forem a mesma coisa
-      categoriaId: Number(rawValues.categoriaId),
-      usuarioId: "1" // Convertido para string conforme erro do servidor
+      nome: String(rawValues.nome || '').trim(),
+      quantidadeAtual: Number(rawValues.quantidadeAtual),
+      quantidadeMinima: Number(rawValues.quantidadeMinima),
+      unidadeMedida: rawValues.unidadeMedida,
+      categoriaId: Number(rawValues.categoriaId)
     };
 
-    Swal.fire({ title: 'Salvando...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    Swal.fire({
+      title: 'Salvando...',
+      allowOutsideClick: false,
+      allowEscapeKey: false,
+      didOpen: () => Swal.showLoading()
+    });
 
     this.estoqueService.salvar(itemParaEnviar).subscribe({
+
       next: () => {
+
         this.carregarEstoque();
         this.fecharModalBootstrap();
-        Swal.fire({ icon: 'success', title: 'Sucesso!', timer: 1500 });
+
+        Swal.fire({
+          icon: 'success',
+          title: 'Produto salvo com sucesso!',
+          timer: 1500,
+          showConfirmButton: false
+        });
       },
+
       error: (err) => {
-        Swal.close();
-        console.error('Erro detalhado:', err.error);
-        Swal.fire('Erro', 'Verifique o console (F12) para os novos erros.', 'error');
+
+        let mensagem =
+          'Não foi possível salvar o produto.';
+
+        if (err.status === 401) {
+
+          mensagem =
+            'Sessão expirada. Realize o login novamente.';
+
+        } else if (err.status === 403) {
+
+          mensagem =
+            'Você não possui permissão para esta operação.';
+
+        } else if (err.error?.mensagem) {
+
+          mensagem = err.error.mensagem;
+
+        } else if (err.error?.errors) {
+
+          mensagem = Object.values(err.error.errors)
+            .flat()
+            .join('\n');
+
+        } else if (err.status === 404) {
+
+          mensagem =
+            'Produto não encontrado ou inativo.';
+
+        } else if (err.status === 0) {
+
+          mensagem =
+            'Não foi possível conectar ao servidor.';
+        }
+
+        Swal.fire({
+          icon: 'error',
+          title: 'Erro ao salvar produto',
+          text: mensagem,
+          confirmButtonText: 'Entendi'
+        });
       }
     });
   }

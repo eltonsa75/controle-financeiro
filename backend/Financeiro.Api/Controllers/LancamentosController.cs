@@ -23,16 +23,23 @@ namespace FinanceiroApi.Controllers
         private readonly ImportacaoNotaService _importacaoService;
         private readonly IDistributedCache _cache;
 
+        // CI-022 - Validação de PDFs
+        private readonly PdfValidationService _pdfValidationService;
+
         public LancamentosController(
-       AppDbContext context,
-       FinanceiroRepository repository,
-       ImportacaoNotaService importacaoService,
-       IDistributedCache cache)
+            AppDbContext context,
+            FinanceiroRepository repository,
+            ImportacaoNotaService importacaoService,
+            IDistributedCache cache,
+            PdfValidationService pdfValidationService)
         {
             _context = context;
             _repository = repository;
             _importacaoService = importacaoService;
             _cache = cache;
+
+            // CI-022
+            _pdfValidationService = pdfValidationService;
         }
 
         // Helper para centralizar a obtenção do UserId dinâmico com fallback seguro para testes
@@ -588,13 +595,22 @@ namespace FinanceiroApi.Controllers
         {
             var pdf = request.Pdf;
 
-            if (pdf == null || pdf.Length == 0)
+            // CI-022 - Validação e segurança do PDF
+            var validacao = await _pdfValidationService.ValidarAsync(
+                pdf,
+                HttpContext.RequestAborted
+            );
+
+            if (!validacao.Valido)
             {
-                return BadRequest(new
-                {
-                    sucesso = false,
-                    mensagem = "Arquivo PDF não recebido."
-                });
+                return StatusCode(
+                    validacao.StatusCode,
+                    new
+                    {
+                        sucesso = false,
+                        mensagem = validacao.Mensagem
+                    }
+                );
             }
 
             try
@@ -645,6 +661,23 @@ namespace FinanceiroApi.Controllers
                     descricao = lancamento.Descricao,
                     valor = lancamento.Valor,
                     totalItens = lancamento.Itens?.Count ?? 0
+                });
+            }
+
+            // ============================================================
+            // CI-022 - DOCUMENTO FISCAL INVÁLIDO
+            // ============================================================
+            catch (System.ComponentModel.DataAnnotations.ValidationException ex)
+            {
+                Console.WriteLine(
+                    $"[CI-022 - NOTA INVÁLIDA] {ex.Message}"
+                );
+
+                return UnprocessableEntity(new
+                {
+                    sucesso = false,
+                    duplicada = false,
+                    mensagem = ex.Message
                 });
             }
 
@@ -756,6 +789,23 @@ namespace FinanceiroApi.Controllers
 
                 return Ok(novoLancamento);
             }
+
+            // CI-022 - Tratamento de nota fiscal inválida
+            catch (System.ComponentModel.DataAnnotations.ValidationException ex)
+            {
+                Console.WriteLine(
+                    $"[CI-022 - NOTA INVÁLIDA] {ex.Message}"
+                );
+
+                return UnprocessableEntity(new
+                {
+                    sucesso = false,
+                    duplicada = false,
+                    mensagem = ex.Message
+                });
+            }
+
+
             catch (InvalidOperationException ex)
             {
                 Console.Error.WriteLine($"[LANÇAMENTO MANUAL] {ex}");

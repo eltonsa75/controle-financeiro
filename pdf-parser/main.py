@@ -1,5 +1,12 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
 import pdfplumber
+
+# CI-022 - Tratamento de arquivos PDF inválidos e protegidos
+from pdfminer.pdfparser import PDFSyntaxError
+from pdfminer.pdfdocument import (
+    PDFPasswordIncorrect,
+    PDFTextExtractionNotAllowed
+)
 import re
 import json
 from datetime import datetime
@@ -31,14 +38,65 @@ MAPA_CATEGORIAS = {
     "Roupas": ["ROUPA", "CAMISA", "TENIS", "TÊNIS", "SAPATO", "CALCA", "CALÇA", "CASACO", "RENNER", "ZARA", "NIKE", "ADIDAS"]
 }
 
+# CI-022 - Normalização segura de valores numéricos
 def normalizar_valor(valor_str):
-    if not valor_str:
+    if valor_str is None:
         return 0.0
-    valor_limpo = valor_str.replace(',', '.')
+
+    valor_limpo = str(valor_str).strip()
+    valor_limpo = valor_limpo.replace("R$", "").strip()
+
+    if not valor_limpo:
+        return 0.0
+
+    # Formato brasileiro: 1.250,90
+    if "," in valor_limpo:
+        valor_limpo = valor_limpo.replace(".", "")
+        valor_limpo = valor_limpo.replace(",", ".")
+
+    # Valida o formato numérico
+    if not re.fullmatch(r"\d+(?:\.\d+)?", valor_limpo):
+        return 0.0
+
     try:
         return float(valor_limpo)
-    except ValueError:
+    except (ValueError, OverflowError):
         return 0.0
+
+
+# ============================================================
+# CI-022 - IDENTIFICAÇÃO DO DOCUMENTO FISCAL
+# ============================================================
+
+def identificar_documento_fiscal(texto):
+    if not texto or not texto.strip():
+        return False
+
+    texto = texto.upper()
+
+    indicadores_fiscais = [
+        r"\bNFC[-\s]?E\b",
+        r"\bNF[-\s]?E\b",
+        r"\bDANFE\b",
+        r"\bCUPOM\s+FISCAL\b",
+        r"NOTA\s+FISCAL\s+ELETR[ÔO]NICA",
+        r"DOCUMENTO\s+AUXILIAR\s+DA\s+NOTA\s+FISCAL"
+    ]
+
+    possui_indicador = any(
+        re.search(padrao, texto)
+        for padrao in indicadores_fiscais
+    )
+
+    possui_cnpj = bool(
+        re.search(
+            r"\bCNPJ\s*:?\s*"
+            r"\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}\b",
+            texto
+        )
+    )
+
+    return possui_indicador and possui_cnpj
 
 def classificar_produto_local(nome_produto):
     nome_alvo = nome_produto.upper()
@@ -121,8 +179,8 @@ async def extrair_nota(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail="O arquivo enviado precisa ser um PDF.")
 
     itens_extraidos = []
-    estabelecimento = "NOTA FISCAL"
-    data_emissao_final = datetime.now(FUSO_BR).date().isoformat()
+    estabelecimento = None
+    data_emissao_final = None
 
     try:
         with pdfplumber.open(file.file) as pdf:
@@ -133,24 +191,63 @@ async def extrair_nota(file: UploadFile = File(...)):
             linhas = texto_completo.split('\n')
             print(f"[PYTHON] Total de linhas brutas identificadas: {len(linhas)}")
 
+            # ============================================================
+            # CI-022 - VALIDAÇÃO DO TIPO DE DOCUMENTO FISCAL
+            # ============================================================
+
+            if not identificar_documento_fiscal(texto_completo):
+                print("[CI-022] Documento fiscal não identificado.")
+
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "O documento enviado não foi reconhecido "
+                        "como uma nota ou cupom fiscal válido."
+                    )
+                )
+
+            print("[CI-022] Identificação fiscal inicial aprovada.")
+
             # Prioriza a data explicitamente identificada como EMISSÃO,
             # e não a data em que o usuário consultou/imprimiu o PDF.
+           # ============================================================
+            # CI-022 - VALIDAÇÃO DA DATA DE EMISSÃO
+            # ============================================================
+
             match_data = re.search(
-                r"Emiss[aã]o\s*:\s*(\d{2}/\d{2}/\d{4})",
-                texto_completo, re.IGNORECASE
+                r"Emiss[aã]o\s*:?\s*(\d{2}/\d{2}/\d{4})",
+                texto_completo,
+                re.IGNORECASE
             )
+
             if not match_data:
-                match_data = re.search(
-                    r"\b(\d{2}/\d{2}/\d{4})\b", texto_completo
+                raise HTTPException(
+                    status_code=422,
+                    detail="Não foi possível identificar a data de emissão."
                 )
-            if match_data:
-                try:
-                    data_emissao_final = datetime.strptime(
-                        match_data.group(1), "%d/%m/%Y"
-                    ).date().isoformat()
-                    print(f"[PYTHON] Data identificada: {data_emissao_final}")
-                except ValueError:
-                    print("[PYTHON] Data inválida no PDF; mantendo data padrão.")
+
+            try:
+                data_emissao = datetime.strptime(
+                    match_data.group(1),
+                    "%d/%m/%Y"
+                ).date()
+
+            except ValueError:
+                raise HTTPException(
+                    status_code=422,
+                    detail="A data de emissão da nota fiscal é inválida."
+                )
+
+            # Impede notas com data de emissão futura
+            if data_emissao > datetime.now(FUSO_BR).date():
+                raise HTTPException(
+                    status_code=422,
+                    detail="A nota fiscal possui uma data de emissão futura."
+                )
+
+            data_emissao_final = data_emissao.isoformat()
+
+            print(f"[CI-022] Data de emissão validada: {data_emissao_final}")
 
             # Prioriza o nome real do emitente, que normalmente está acima do CNPJ.
             nome_emitente = extrair_nome_emitente(linhas)
@@ -167,6 +264,32 @@ async def extrair_nota(file: UploadFile = File(...)):
                     estabelecimento = "RAIADROGASIL S.A."
                 elif "ATACADAO" in texto_caps or "ATACADÃO" in texto_caps:
                     estabelecimento = "ATACADAO S.A."
+                    # ============================================================
+                # CI-022 - VALIDAÇÃO DO ESTABELECIMENTO
+                # ============================================================
+
+                estabelecimentos_invalidos = {
+                    "NOTA FISCAL",
+                    "NOTA FISCAL ELETRÔNICA",
+                    "DOCUMENTO AUXILIAR",
+                    "DANFE",
+                    "NFC-E",
+                    "NF-E",
+                    "DESCONHECIDO",
+                    "LANÇAMENTO IMPORTADO"
+                }
+
+                if (
+                    not estabelecimento
+                    or estabelecimento.strip().upper() in estabelecimentos_invalidos
+                    or len(estabelecimento.strip()) < 3
+                ):
+                    raise HTTPException(
+                        status_code=422,
+                        detail="Não foi possível identificar o estabelecimento da nota fiscal."
+                    )
+
+                estabelecimento = estabelecimento.strip()
             print(f"[PYTHON] Estabelecimento identificado: {estabelecimento}")
 
             nome_pendente = None
@@ -174,11 +297,24 @@ async def extrair_nota(file: UploadFile = File(...)):
                 linha_str = linha.strip()
 
                 if re.search(r'\(C[oó]digo:', linha_str, re.IGNORECASE):
+
+                # CI-022 - Impede a perda de produtos durante a extração
+                    if nome_pendente is not None:
+                        raise HTTPException(
+                            status_code=422,
+                            detail=(
+                                "Não foi possível concluir a extração "
+                                "de todos os produtos da nota fiscal."
+                            )
+                        )
                     idx_codigo = re.search(r'\(C[oó]digo:', linha_str, re.IGNORECASE)
                     nome = linha_str[:idx_codigo.start()]
-                    nome = re.sub(r'\b(Qtde|UN|VI|Unit|Total|CNPJ|VALOR|PAGO|CONSUMIDOR)\b.*', '', nome, flags=re.IGNORECASE)
-                    nome = re.sub(r'^[,\.\-\/X\) \(\d+]+|[,\.\-\/X\) \(\d+]+$', '', nome).strip()
-                    nome = nome.replace('"', '').replace("'", "")
+
+                    # Preserva números e dimensões dos produtos
+                    nome = nome.strip()
+
+                    # Remove apenas espaços duplicados
+                    nome = re.sub(r'\s+', ' ', nome)
 
                     if len(nome) > 2:
                         nome_pendente = nome
@@ -188,9 +324,69 @@ async def extrair_nota(file: UploadFile = File(...)):
                     match_preco = re.search(r'Unit?\.?:?\s*([\d\.,]+)', linha_str, re.IGNORECASE)
                     match_qtd = re.search(r'Qtde?\.?:?\s*([\d\.,]+)', linha_str, re.IGNORECASE)
 
+
+                    # CI-022 - Extração da unidade de medida
+                    match_unidade = re.search(
+                        r'\bUN\s*:\s*([A-Z0-9Ç]+)\b',
+                        linha_str,
+                        re.IGNORECASE
+                    )
+
+                    unidade_original = (
+                        match_unidade.group(1).upper()
+                        if match_unidade else None
+                    )
+                    mapa_unidades = {
+                        "UN": "un",
+                        "UN9": "un",
+                        "UND": "un",
+                        "UND9": "un",
+                        "UNID": "un",
+                        "KG": "kg",
+                        "KG9": "kg",
+                        "G": "g",
+                        "GR": "g",
+                        "L": "lt",
+                        "LT": "lt",
+                        "ML": "ml",
+                        "PC": "pc",
+                        "PÇ": "pc",
+                        "CX": "cx",
+                        "CXA1": "cx",
+                        "PCT": "pct",
+                        "PCT9": "pct",
+                        "LTA9": "un",
+                        "FRC9": "un",
+                        "DZ": "dz"
+                    }
+
+                    unidade = mapa_unidades.get(unidade_original)
+
+
                     if match_preco:
                         preco = normalizar_valor(match_preco.group(1))
-                        qtd = normalizar_valor(match_qtd.group(1)) if match_qtd else 1.0
+
+                        # CI-022 - Validação da quantidade
+                        if not match_qtd:
+                            raise HTTPException(
+                                status_code=422,
+                                detail="Não foi possível identificar a quantidade de um produto."
+                            )
+
+                        qtd = normalizar_valor(match_qtd.group(1))
+
+                        if qtd <= 0 or qtd == float("inf"):
+                            raise HTTPException(
+                                status_code=422,
+                                detail="A nota fiscal contém uma quantidade inválida."
+                            )
+
+                        # CI-022 - Validação do preço unitário
+                        if preco <= 0 or preco == float("inf"):
+                            raise HTTPException(
+                                status_code=422,
+                                detail="A nota fiscal contém um preço unitário inválido."
+                            )
 
                         if preco > 0:
                             categoria_detectada = classificar_produto_local(nome_pendente)
@@ -198,13 +394,17 @@ async def extrair_nota(file: UploadFile = File(...)):
                             # 🎯 CORREÇÃO CRÍTICA: Calcula o valor total do item multiplicando Qtd por Preço Unitário
                             valor_total_item = round(qtd * preco, 2)
 
+
                             itens_extraidos.append({
                                 "descricao": nome_pendente,
                                 "quantidade": qtd,
-                                "preco": preco,                # Preço Unitário
-                                "valorTotal": valor_total_item, # 🎯 Chave que alimenta o front-end!
+                                "unidade": unidade,
+                                "unidade_original": unidade_original,
+                                "preco": preco,
+                                "valorTotal": valor_total_item,
                                 "categoria": categoria_detectada
                             })
+
                             print(
                                 f"   -> [MATCH] {nome_pendente} | "
                                 f"Categoria: {categoria_detectada} | "
@@ -213,6 +413,38 @@ async def extrair_nota(file: UploadFile = File(...)):
                         nome_pendente = None
 
  # 🎯 Descobre a categoria predominante da nota inteira com regras inteligentes
+
+        # ============================================================
+        # CI-022 - VALIDAÇÃO FINAL DOS PRODUTOS EXTRAÍDOS
+        # ============================================================
+
+        if nome_pendente is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="A nota fiscal contém um produto com extração incompleta."
+            )
+
+        if not itens_extraidos:
+            raise HTTPException(
+                status_code=422,
+                detail="Nenhum produto válido foi identificado na nota fiscal."
+            )
+
+        total_produtos = sum(
+            item["valorTotal"]
+            for item in itens_extraidos
+        )
+
+        if not (0 < total_produtos < float("inf")):
+            raise HTTPException(
+                status_code=422,
+                detail="O valor total dos produtos da nota fiscal é inválido."
+            )
+
+        print(
+            f"[CI-022] Produtos validados: {len(itens_extraidos)} | "
+            f"Total: R$ {total_produtos:.2f}"
+        )
         estabelecimento_upper = estabelecimento.upper()
         texto_caps = texto_completo.upper()
 
@@ -242,6 +474,49 @@ async def extrair_nota(file: UploadFile = File(...)):
 
         valores_financeiros = extrair_valores_financeiros(texto_completo)
 
+        # ============================================================
+        # CI-022 - CONSISTÊNCIA DOS VALORES FINANCEIROS
+        # ============================================================
+
+        subtotal = valores_financeiros.get("subtotal")
+        desconto = valores_financeiros.get("desconto")
+        valor_pago = valores_financeiros.get("valorPago")
+
+        # Tolerância inicial para diferenças de arredondamento
+        tolerancia = 0.05
+
+        if subtotal is not None and subtotal <= 0:
+            raise HTTPException(
+                status_code=422,
+                detail="O subtotal da nota fiscal é inválido."
+            )
+
+        if desconto is not None and desconto < 0:
+            raise HTTPException(
+                status_code=422,
+                detail="O desconto da nota fiscal é inválido."
+            )
+
+        if valor_pago is not None and valor_pago <= 0:
+            raise HTTPException(
+                status_code=422,
+                detail="O valor pago da nota fiscal é inválido."
+            )
+
+        if subtotal is not None:
+            diferenca = round(abs(subtotal - total_produtos), 2)
+
+            if diferenca > tolerancia:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        "O total dos produtos extraídos não corresponde "
+                        "ao subtotal informado na nota fiscal."
+                    )
+                )
+
+        print("[CI-022] Validação financeira inicial concluída.")
+
         return {
             "estabelecimento": estabelecimento,
             "categoria_principal": categoria_principal,
@@ -251,6 +526,48 @@ async def extrair_nota(file: UploadFile = File(...)):
             **valores_financeiros
         }
 
+      # CI-022 - Preserva as exceções HTTP de validação
+    except HTTPException:
+        raise
+
+    # CI-022 - PDF protegido por senha
+    except PDFPasswordIncorrect:
+        print("[CI-022] PDF protegido por senha.")
+
+        raise HTTPException(
+            status_code=422,
+            detail="O arquivo PDF está protegido por senha."
+        )
+
+    # CI-022 - Restrição de extração de texto
+    except PDFTextExtractionNotAllowed:
+        print("[CI-022] Extração de texto não permitida.")
+
+        raise HTTPException(
+            status_code=422,
+            detail="O arquivo PDF não permite a extração de texto."
+        )
+
+    # CI-022 - PDF corrompido ou estrutura inválida
+    except PDFSyntaxError:
+        print("[CI-022] PDF com estrutura inválida.")
+
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "O arquivo PDF está corrompido "
+                "ou possui uma estrutura inválida."
+            )
+        )
+
+    # CI-022 - Preserva erros internos inesperados
     except Exception as e:
-        print(f"[ERRO CRÍTICO PYTHON] Houve uma falha no processamento: {str(e)}")
-        raise HTTPException(status_code=500, detail=f"Erro interno no extrator Python: {str(e)}")
+        print(
+            f"[ERRO CRÍTICO PYTHON] "
+            f"Houve uma falha no processamento: {str(e)}"
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail="Erro interno no processamento do PDF."
+        )

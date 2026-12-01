@@ -208,8 +208,15 @@ aoSelecionarArquivo(event: any): void {
 error: (err) => {
   Swal.close();
 
-  if (Number(err?.status) === 409) {
+  const status = Number(err?.status);
 
+  const mensagemApi =
+    typeof err?.error?.mensagem === 'string'
+      ? err.error.mensagem.trim()
+      : '';
+
+  // CI-022 - Tratamento de nota duplicada
+  if (status === 409) {
     Swal.fire({
       icon: 'warning',
       title: 'Nota já importada',
@@ -222,10 +229,42 @@ error: (err) => {
     return;
   }
 
+  // CI-022 - Tratamento dos erros de validação
+  let mensagem = 'Não conseguimos processar ou salvar este PDF.';
+
+  switch (status) {
+    case 400:
+      mensagem = mensagemApi ||
+        'O arquivo enviado é inválido.';
+      break;
+
+    case 413:
+      mensagem = mensagemApi ||
+        'O arquivo PDF excede o tamanho máximo permitido.';
+      break;
+
+    case 422:
+      mensagem = mensagemApi ||
+        'O documento enviado não foi reconhecido como uma nota fiscal válida.';
+      break;
+
+    case 401:
+      mensagem = 'Sua sessão expirou. Faça login novamente.';
+      break;
+
+    case 403:
+      mensagem = 'Você não possui permissão para realizar esta operação.';
+      break;
+
+    case 0:
+      mensagem = 'Não foi possível estabelecer comunicação com o servidor.';
+      break;
+  }
+
   Swal.fire({
     icon: 'error',
     title: 'Erro na Importação',
-    text: 'Não conseguimos processar ou salvar este PDF.',
+    text: mensagem,
     confirmButtonText: 'OK',
     confirmButtonColor: '#7c4dff'
   });
