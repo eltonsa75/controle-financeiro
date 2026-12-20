@@ -274,6 +274,10 @@ namespace FinanceiroApi.Services
                             ? dadosMapeados.Estabelecimento.Trim()
                             : "Lançamento importado";
 
+                    // CI-023 - Identificação do estabelecimento emitente
+                    lancamento.CnpjEmitente =
+                        ValidarCampoOpcional(dadosMapeados.CnpjEmitente, 14);
+
                     textoBrutoDoPdf =
                         dadosMapeados.TextoBruto ?? string.Empty;
 
@@ -298,6 +302,8 @@ namespace FinanceiroApi.Services
                     // ====================================================
 
 
+
+
                     lancamento.Itens =
                         (dadosMapeados.Itens ?? new List<ItemPythonDto>())
                         .Where(i => i != null)
@@ -305,6 +311,22 @@ namespace FinanceiroApi.Services
                         {
                             Descricao =
                                 i.Descricao?.Trim() ?? string.Empty,
+
+                            // CI-023 - Normalização e identificação
+                            DescricaoNormalizada =
+                                ValidarCampoOpcional(i.DescricaoNormalizada, 255),
+
+                            CodigoProduto =
+                                ValidarCampoOpcional(i.CodigoProduto, 100),
+
+                            IdentificadorProduto =
+                                ValidarCampoOpcional(i.IdentificadorProduto, 115),
+
+                            // CI-023 - Preserva a categoria de cada produto
+                            Categoria =
+                                string.IsNullOrWhiteSpace(i.Categoria)
+                                    ? "Geral"
+                                    : i.Categoria.Trim(),
 
                             Quantidade = i.Quantidade,
 
@@ -316,6 +338,8 @@ namespace FinanceiroApi.Services
                             Comprado = true
                         })
                         .ToList();
+
+
 
                 }
                 // CI-022 - Preserva a exceção de validação
@@ -364,22 +388,41 @@ namespace FinanceiroApi.Services
                 await using var context = await _contextFactory.CreateDbContextAsync();
                 await using var transaction = await context.Database.BeginTransactionAsync();
 
+
                 var tentativa = CriarLancamentoBase(userId);
+
                 tentativa.Descricao = lancamento.Descricao;
                 tentativa.DataEmissao = lancamento.DataEmissao;
                 tentativa.Data = lancamento.Data;
 
-                tentativa.Itens = lancamento.Itens.Select(item => new ItemLancamento
-                {
-                    Descricao = item.Descricao,
-                    Quantidade = item.Quantidade,
+                // CI-023 - Preserva o CNPJ durante a transação
+                tentativa.CnpjEmitente = lancamento.CnpjEmitente;
 
-                    // CI-022 - Preserva a unidade durante a operação transacional
-                    Unidade = item.Unidade,
 
-                    Preco = item.Preco,
-                    Comprado = item.Comprado
-                }).ToList();
+
+
+                tentativa.Itens = lancamento.Itens
+                    .Select(item => new ItemLancamento
+                    {
+                        Descricao = item.Descricao,
+
+                        // CI-023 - Preserva os dados durante a transação
+                        DescricaoNormalizada = item.DescricaoNormalizada,
+                        CodigoProduto = item.CodigoProduto,
+                        IdentificadorProduto = item.IdentificadorProduto,
+                        Categoria = item.Categoria,
+
+                        Quantidade = item.Quantidade,
+
+                        // CI-022 - Preserva a unidade durante a operação transacional
+                        Unidade = item.Unidade,
+
+                        Preco = item.Preco,
+                        Comprado = item.Comprado
+
+                    }).ToList();
+
+
 
 
                 var resultado = await PersistirNotaAsync(
@@ -522,17 +565,19 @@ namespace FinanceiroApi.Services
                 // Procura o item correspondente no retorno do Python
                 // ========================================================
 
-                var itemPython =
-                    dadosMapeados?.Itens?
-                        .FirstOrDefault(i =>
-                            i != null &&
-                            !string.IsNullOrWhiteSpace(i.Descricao) &&
-                            !string.IsNullOrWhiteSpace(item.Descricao) &&
-                            NormalizarTexto(i.Descricao) ==
-                            NormalizarTexto(item.Descricao));
+
+                // ========================================================
+                // CI-023 - Utiliza a categoria recebida diretamente do Python
+                // ========================================================
 
                 string nomeCategoriaItem =
-                    itemPython?.Categoria?.Trim();
+                    string.IsNullOrWhiteSpace(item.Categoria)
+                        ? "Geral"
+                        : item.Categoria.Trim();
+
+                nomeCategoriaItem =
+                    NormalizarNomeCategoria(nomeCategoriaItem);
+
 
                 // ========================================================
                 // Se o Python não classificou o item,
@@ -976,9 +1021,12 @@ namespace FinanceiroApi.Services
                 texto.Contains("DOCE"))
                 return "Snacks e Doces";
 
-            if (texto.Contains("ACOUQUE") ||
-                texto.Contains("ACOUgue"))
+            // CI-023 - Normalização das novas categorias
+            if (texto == "ACOUGUE")
                 return "Açougue";
+
+            if (texto == "UTILIDADES")
+                return "Utilidades";
 
             if (texto.Contains("FARMAC"))
                 return "Farmácia";
@@ -1796,6 +1844,27 @@ namespace FinanceiroApi.Services
                     "Não foi possível converter o valor monetário."
                 );
         }
+
+
+        // ============================================================
+        // CI-023 - Validação dos campos opcionais de inteligência
+        // ============================================================
+
+        private static string? ValidarCampoOpcional(
+            string? valor,
+            int tamanhoMaximo)
+        {
+            if (string.IsNullOrWhiteSpace(valor))
+                return null;
+
+            valor = valor.Trim();
+
+            if (valor.Length > tamanhoMaximo)
+                return null;
+
+            return valor;
+        }
+
 
         // ============================================================
         // CRIA LANÇAMENTO BASE

@@ -1,4 +1,3 @@
-
 using System.Text.Json.Serialization;
 
 namespace Financeiro.Api.Models.DTO
@@ -7,6 +6,18 @@ namespace Financeiro.Api.Models.DTO
     {
         [JsonPropertyName("descricao")]
         public string Descricao { get; set; }
+
+        // CI-023 - Descricao normalizada do produto
+        [JsonPropertyName("descricao_normalizada")]
+        public string? DescricaoNormalizada { get; set; }
+
+        // CI-023 - Codigo comercial do produto
+        [JsonPropertyName("codigo_produto")]
+        public string? CodigoProduto { get; set; }
+
+        // CI-023 - Identificador composto por CNPJ e codigo
+        [JsonPropertyName("identificador_produto")]
+        public string? IdentificadorProduto { get; set; }
 
         [JsonPropertyName("quantidade")]
         public double Quantidade { get; set; }
@@ -30,6 +41,10 @@ namespace Financeiro.Api.Models.DTO
     {
         [JsonPropertyName("estabelecimento")]
         public string Estabelecimento { get; set; }
+
+        // CI-023 - CNPJ do estabelecimento emitente
+        [JsonPropertyName("cnpj_emitente")]
+        public string? CnpjEmitente { get; set; }
 
         [JsonPropertyName("categoria_principal")]
         public string CategoriaPrincipal { get; set; }
