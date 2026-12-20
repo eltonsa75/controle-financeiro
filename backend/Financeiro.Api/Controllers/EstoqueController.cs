@@ -299,6 +299,12 @@ namespace FinanceiroApi.Controllers
         {
             var usuarioId = ObtemUsuarioId();
 
+            // Valida o usuário autenticado
+            if (string.IsNullOrWhiteSpace(usuarioId))
+            {
+                return Unauthorized();
+            }
+
             if (id <= 0)
             {
                 return BadRequest(new
