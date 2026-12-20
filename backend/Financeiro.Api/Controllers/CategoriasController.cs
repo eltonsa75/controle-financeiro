@@ -132,7 +132,8 @@ namespace FinanceiroApi.Controllers
 
                 model.UsuarioId = usuarioId;
 
-                if (model.Id == null) model.Id = 0;
+                // Garante que o identificador seja gerado pelo banco.
+                model.Id = 0;
 
                 ModelState.Remove(nameof(model.UsuarioId));
 
@@ -267,15 +268,35 @@ namespace FinanceiroApi.Controllers
                     return BadRequest("Nenhuma categoria foi informada.");
                 }
 
+                // Valida os identificadores recebidos
                 var ids = categorias
                     .Select(c => c.Id)
                     .ToList();
 
+                if (ids.Any(id => id <= 0) ||
+                    ids.Count != ids.Distinct().Count())
+                {
+                    return BadRequest(new
+                    {
+                        mensagem = "Existem IDs inválidos ou duplicados."
+                    });
+                }
+
+                // Busca somente categorias do usuário autenticado
                 var categoriasBanco = await _context.Categorias
                     .Where(c =>
                         c.UsuarioId == usuarioId &&
                         ids.Contains(c.Id))
                     .ToListAsync();
+
+                // Garante que todas as categorias pertencem ao usuário
+                if (categoriasBanco.Count != ids.Count)
+                {
+                    return NotFound(new
+                    {
+                        mensagem = "Uma ou mais categorias não foram encontradas ou não estão disponíveis."
+                    });
+                }
 
                 foreach (var categoriaBanco in categoriasBanco)
                 {
@@ -299,11 +320,12 @@ namespace FinanceiroApi.Controllers
             catch (Exception ex)
             {
                 Console.WriteLine(
-                    $"Erro ao atualizar ordem das categorias: {ex.Message}");
+                    $"[ERROR] Erro ao atualizar ordem das categorias: {ex.GetType().Name}");
 
-                return StatusCode(
-                    500,
-                    $"Erro interno ao atualizar a ordem: {ex.Message}");
+                return StatusCode(500, new
+                {
+                    mensagem = "Ocorreu um erro interno ao atualizar a ordem das categorias."
+                });
             }
         }
 
@@ -370,7 +392,20 @@ namespace FinanceiroApi.Controllers
                 });
             }
 
-            // 6. Exclui a categoria
+            // 6. Verifica vínculos com itens dos lançamentos
+            bool temItensLancamento = await _context.ItensLancamento
+                .AnyAsync(i => i.CategoriaId == id);
+
+            if (temItensLancamento)
+            {
+                return BadRequest(new
+                {
+                    mensagem =
+                        "Não é possível excluir esta categoria pois existem itens de lançamentos vinculados a ela."
+                });
+            }
+
+            // 7. Exclui a categoria
             try
             {
                 _context.Categorias.Remove(categoria);

@@ -1,4 +1,5 @@
-﻿using FinanceiroApi.Models;
+﻿
+using FinanceiroApi.Models;
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -9,10 +10,20 @@ namespace Financeiro.Api.Models
         [Key]
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
         public int Id { get; set; }
+
+        [Required(
+            ErrorMessage = "O nome da categoria é obrigatório.")]
+        [MaxLength(100,
+            ErrorMessage = "O nome deve ter até 100 caracteres.")]
         public string Nome { get; set; } = string.Empty;
+
         public decimal MetaMensal { get; set; }
+
         public string? CorHex { get; set; }
-        public string? PalavrasChave { get; set; } // Usado para a inteligência de importação
+
+        // Usado para a inteligência de importação
+        public string? PalavrasChave { get; set; }
+
         public string? UsuarioId { get; set; }
 
         public int Ordem { get; set; } = 0;
