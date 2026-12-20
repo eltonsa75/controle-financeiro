@@ -50,7 +50,8 @@ namespace Financeiro.Api.Migrations
                     b.Property<string>("UsuarioId")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("varchar(128)");
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
 
                     b.HasKey("Id");
 
@@ -75,12 +76,24 @@ namespace Financeiro.Api.Migrations
                         .HasColumnType("int")
                         .HasColumnName("CategoriaId");
 
+                    b.Property<string>("CodigoProduto")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<bool>("Comprado")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("Descricao")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
+
+                    b.Property<string>("DescricaoNormalizada")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("IdentificadorProduto")
+                        .HasMaxLength(115)
+                        .HasColumnType("varchar(115)");
 
                     b.Property<int>("LancamentoId")
                         .HasColumnType("int");
@@ -101,13 +114,18 @@ namespace Financeiro.Api.Migrations
                     b.Property<string>("UsuarioId")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("varchar(128)");
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
 
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaId");
 
                     b.HasIndex("LancamentoId");
+
+                    b.HasIndex("UsuarioId", "DescricaoNormalizada");
+
+                    b.HasIndex("UsuarioId", "IdentificadorProduto");
 
                     b.ToTable("ItensLancamento");
                 });
@@ -123,6 +141,10 @@ namespace Financeiro.Api.Migrations
                     b.Property<int>("CategoriaId")
                         .HasColumnType("int")
                         .HasColumnName("CategoriaID");
+
+                    b.Property<string>("CnpjEmitente")
+                        .HasMaxLength(14)
+                        .HasColumnType("varchar(14)");
 
                     b.Property<DateTime>("Data")
                         .HasColumnType("datetime(6)");
@@ -154,7 +176,8 @@ namespace Financeiro.Api.Migrations
                     b.Property<string>("UsuarioId")
                         .IsRequired()
                         .HasMaxLength(128)
-                        .HasColumnType("varchar(128)");
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
 
                     b.Property<decimal>("Valor")
                         .HasPrecision(18, 2)
@@ -200,7 +223,8 @@ namespace Financeiro.Api.Migrations
                     b.Property<string>("UsuarioId")
                         .IsRequired()
                         .HasMaxLength(255)
-                        .HasColumnType("varchar(255)");
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
 
                     b.HasKey("Id");
 
@@ -255,7 +279,8 @@ namespace Financeiro.Api.Migrations
                     b.Property<string>("UsuarioId")
                         .IsRequired()
                         .HasMaxLength(255)
-                        .HasColumnType("varchar(255)");
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
 
                     b.HasKey("Id");
 

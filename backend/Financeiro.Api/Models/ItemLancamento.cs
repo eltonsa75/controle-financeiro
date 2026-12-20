@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 
@@ -11,6 +12,19 @@ namespace Financeiro.Api.Models
         public int Id { get; set; }
 
         public string Descricao { get; set; } = string.Empty;
+
+        // CI-023 - Descrição normalizada do produto
+        [MaxLength(255)]
+        public string? DescricaoNormalizada { get; set; }
+
+        // CI-023 - Código comercial do produto
+        [MaxLength(100)]
+        public string? CodigoProduto { get; set; }
+
+        // CI-023 - Identificador composto por CNPJ e código
+        [MaxLength(115)]
+        public string? IdentificadorProduto { get; set; }
+
         public decimal Preco { get; set; }
         public double Quantidade { get; set; }
 
@@ -26,7 +40,8 @@ namespace Financeiro.Api.Models
 
         public string? UsuarioId { get; set; }
 
-        // Mantemos a navegação apenas para leitura futura, mas sem forçar rastreamento na escrita
+        // Mantemos a navegação apenas para leitura futura,
+        // mas sem forçar rastreamento na escrita
         [JsonIgnore]
         [ForeignKey("CategoriaId")]
         public virtual Categoria? CategoriaRef { get; set; }

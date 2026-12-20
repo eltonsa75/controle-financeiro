@@ -1,3 +1,4 @@
+
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -10,6 +11,11 @@ namespace Financeiro.Api.Models
         public int Id { get; set; }
 
         public string Descricao { get; set; } = string.Empty;
+
+        // CI-023 - CNPJ do estabelecimento emitente
+        [MaxLength(14)]
+        public string? CnpjEmitente { get; set; }
+
         public decimal Valor { get; set; }
 
         public decimal? Subtotal { get; set; }
@@ -23,12 +29,13 @@ namespace Financeiro.Api.Models
 
         public string? UsuarioId { get; set; }
 
-        [Column("CategoriaID")] // Força o EF a procurar pelo nome exato do banco
+        [Column("CategoriaID")]
         public int CategoriaId { get; set; }
 
-        [ForeignKey("CategoriaId")] // <--- Adicione este atributo
+        [ForeignKey("CategoriaId")]
         public virtual Categoria? CategoriaRef { get; set; }
 
-        public virtual ICollection<ItemLancamento> Itens { get; set; } = new List<ItemLancamento>();
+        public virtual ICollection<ItemLancamento> Itens { get; set; }
+            = new List<ItemLancamento>();
     }
 }

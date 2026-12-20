@@ -44,6 +44,10 @@ namespace FinanceiroApi.Data
                 entity.Property(l => l.DataEmissao).IsRequired();
                 entity.Property(l => l.DataImportacao).HasDefaultValueSql("CURRENT_TIMESTAMP(6)");
                 entity.Property(l => l.UsuarioId).HasMaxLength(128).IsRequired();
+                // CI-023 - Identificação do estabelecimento emitente
+                entity.Property(l => l.CnpjEmitente)
+                      .HasMaxLength(14)
+                      .IsRequired(false);
 
                 entity.HasOne(l => l.CategoriaRef)
                       .WithMany(c => c.Lancamentos)
@@ -62,6 +66,23 @@ namespace FinanceiroApi.Data
                 entity.Property(e => e.Descricao).IsRequired(false).HasMaxLength(255);
                 entity.Property(e => e.UsuarioId).IsRequired().HasMaxLength(128);
 
+                // ====================================================
+                // CI-023 - Normalização e identificação dos produtos
+                // ====================================================
+
+                entity.Property(e => e.DescricaoNormalizada)
+                      .HasMaxLength(255)
+                      .IsRequired(false);
+
+                entity.Property(e => e.CodigoProduto)
+                      .HasMaxLength(100)
+                      .IsRequired(false);
+
+                entity.Property(e => e.IdentificadorProduto)
+                      .HasMaxLength(115)
+                      .IsRequired(false);
+
+
                 entity.HasOne(i => i.CategoriaRef)
                       .WithMany()
                       .HasForeignKey(i => i.CategoriaId)
@@ -72,6 +93,22 @@ namespace FinanceiroApi.Data
                       .WithMany(l => l.Itens)
                       .HasForeignKey(i => i.LancamentoId)
                       .OnDelete(DeleteBehavior.Cascade);
+
+
+                // CI-023 / CI-024 - Pesquisa por identificador do produto
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.IdentificadorProduto
+                });
+
+                // CI-023 / CI-024 - Pesquisa por descrição normalizada
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.DescricaoNormalizada
+                });
+
             });
 
 
@@ -126,6 +163,33 @@ namespace FinanceiroApi.Data
                     e.DataMovimentacao
                 });
             });
+
+
+            // Segurança — comparação exata dos identificadores Firebase
+            const string collationUsuarioId = "utf8mb4_0900_bin";
+
+            modelBuilder.Entity<Categoria>()
+                .Property(e => e.UsuarioId)
+                .UseCollation(collationUsuarioId);
+
+            modelBuilder.Entity<Lancamento>()
+                .Property(e => e.UsuarioId)
+                .UseCollation(collationUsuarioId);
+
+            modelBuilder.Entity<ItemLancamento>()
+                .Property(e => e.UsuarioId)
+                .UseCollation(collationUsuarioId);
+
+            modelBuilder.Entity<Estoque>()
+                .Property(e => e.UsuarioId)
+                .UseCollation(collationUsuarioId);
+
+            modelBuilder.Entity<EstoqueMovimentacao>()
+                .Property(e => e.UsuarioId)
+                .UseCollation(collationUsuarioId);
+
+
+
 
         }
     }
