@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI, UploadFile, File, HTTPException
 import pdfplumber
 
@@ -10,10 +11,21 @@ from pdfminer.pdfdocument import (
 import re
 import json
 from datetime import datetime
-from zoneinfo import ZoneInfo  # 🎯 Fuso horário de Brasília corrigido
+from zoneinfo import ZoneInfo
 from thefuzz import fuzz, process
 
+# CI-023 - Normalização e identificação inteligente de produtos
+from normalizador import normalizar_produto
+from classificador import classificar_produto
+from unidades import extrair_unidade
+from identificador import (
+    extrair_cnpj_emitente,
+    extrair_codigo_produto,
+    validar_cnpj
+)
+
 app = FastAPI(title="Motor de Extração de Notas Fiscais - Local")
+
 
 # 🎯 DEFINIÇÃO DO FUSO HORÁRIO LOCAL
 FUSO_BR = ZoneInfo("America/Sao_Paulo")
@@ -184,11 +196,15 @@ async def extrair_nota(file: UploadFile = File(...)):
 
     try:
         with pdfplumber.open(file.file) as pdf:
-            texto_completo = ""
-            for pagina in pdf.pages:
-                texto_completo += pagina.extract_text() or ""
+
+            # CI-023 - Preserva a separação entre as páginas do PDF
+            texto_completo = "\n".join(
+                pagina.extract_text() or ""
+                for pagina in pdf.pages
+            )
 
             linhas = texto_completo.split('\n')
+
             print(f"[PYTHON] Total de linhas brutas identificadas: {len(linhas)}")
 
             # ============================================================
@@ -249,6 +265,14 @@ async def extrair_nota(file: UploadFile = File(...)):
 
             print(f"[CI-022] Data de emissão validada: {data_emissao_final}")
 
+            # CI-023 - Identificação do CNPJ do emitente
+            cnpj_emitente = extrair_cnpj_emitente(linhas)
+
+            if cnpj_emitente:
+                print("[CI-023] CNPJ do emitente identificado.")
+            else:
+                print("[CI-023] CNPJ do emitente não identificado com segurança.")
+
             # Prioriza o nome real do emitente, que normalmente está acima do CNPJ.
             nome_emitente = extrair_nome_emitente(linhas)
             if nome_emitente:
@@ -292,7 +316,10 @@ async def extrair_nota(file: UploadFile = File(...)):
                 estabelecimento = estabelecimento.strip()
             print(f"[PYTHON] Estabelecimento identificado: {estabelecimento}")
 
+            # CI-023 - Controle da identificação dos produtos
             nome_pendente = None
+            codigo_pendente = None
+
             for linha in linhas:
                 linha_str = linha.strip()
 
@@ -318,6 +345,10 @@ async def extrair_nota(file: UploadFile = File(...)):
 
                     if len(nome) > 2:
                         nome_pendente = nome
+
+                        # CI-023 - Extrai o código comercial do produto
+                        codigo_pendente = extrair_codigo_produto(linha_str)
+
                     continue
 
                 if nome_pendente:
@@ -325,43 +356,10 @@ async def extrair_nota(file: UploadFile = File(...)):
                     match_qtd = re.search(r'Qtde?\.?:?\s*([\d\.,]+)', linha_str, re.IGNORECASE)
 
 
-                    # CI-022 - Extração da unidade de medida
-                    match_unidade = re.search(
-                        r'\bUN\s*:\s*([A-Z0-9Ç]+)\b',
-                        linha_str,
-                        re.IGNORECASE
+                    # CI-023 - Extracao e normalizacao da unidade
+                    unidade_original, unidade = extrair_unidade(
+                        linha_str
                     )
-
-                    unidade_original = (
-                        match_unidade.group(1).upper()
-                        if match_unidade else None
-                    )
-                    mapa_unidades = {
-                        "UN": "un",
-                        "UN9": "un",
-                        "UND": "un",
-                        "UND9": "un",
-                        "UNID": "un",
-                        "KG": "kg",
-                        "KG9": "kg",
-                        "G": "g",
-                        "GR": "g",
-                        "L": "lt",
-                        "LT": "lt",
-                        "ML": "ml",
-                        "PC": "pc",
-                        "PÇ": "pc",
-                        "CX": "cx",
-                        "CXA1": "cx",
-                        "PCT": "pct",
-                        "PCT9": "pct",
-                        "LTA9": "un",
-                        "FRC9": "un",
-                        "DZ": "dz"
-                    }
-
-                    unidade = mapa_unidades.get(unidade_original)
-
 
                     if match_preco:
                         preco = normalizar_valor(match_preco.group(1))
@@ -388,15 +386,37 @@ async def extrair_nota(file: UploadFile = File(...)):
                                 detail="A nota fiscal contém um preço unitário inválido."
                             )
 
+
                         if preco > 0:
-                            categoria_detectada = classificar_produto_local(nome_pendente)
+
+                            # CI-023 - Normalização da descrição do produto
+                            descricao_normalizada = normalizar_produto(
+                                nome_pendente
+                            )
+
+                            # CI-023 - Identificador comercial composto
+                            identificador_produto = None
+
+                            if cnpj_emitente and codigo_pendente:
+                                identificador_produto = (
+                                    f"{cnpj_emitente}:{codigo_pendente}"
+                                )
+
+                            categoria_detectada = classificar_produto(
+                                nome_pendente
+                            )
+
 
                             # 🎯 CORREÇÃO CRÍTICA: Calcula o valor total do item multiplicando Qtd por Preço Unitário
                             valor_total_item = round(qtd * preco, 2)
 
 
+
                             itens_extraidos.append({
                                 "descricao": nome_pendente,
+                                "descricao_normalizada": descricao_normalizada,
+                                "codigo_produto": codigo_pendente,
+                                "identificador_produto": identificador_produto,
                                 "quantidade": qtd,
                                 "unidade": unidade,
                                 "unidade_original": unidade_original,
@@ -405,12 +425,14 @@ async def extrair_nota(file: UploadFile = File(...)):
                                 "categoria": categoria_detectada
                             })
 
+
                             print(
                                 f"   -> [MATCH] {nome_pendente} | "
                                 f"Categoria: {categoria_detectada} | "
                                 f"(Qtd: {qtd} x R$ {preco} = Total: R$ {valor_total_item})"
                             )
                         nome_pendente = None
+                        codigo_pendente = None
 
  # 🎯 Descobre a categoria predominante da nota inteira com regras inteligentes
 
@@ -517,14 +539,17 @@ async def extrair_nota(file: UploadFile = File(...)):
 
         print("[CI-022] Validação financeira inicial concluída.")
 
+
         return {
             "estabelecimento": estabelecimento,
+            "cnpj_emitente": cnpj_emitente,
             "categoria_principal": categoria_principal,
             "dataEmissao": data_emissao_final,
             "textoBruto": texto_completo,
             "itens": itens_extraidos,
             **valores_financeiros
         }
+
 
       # CI-022 - Preserva as exceções HTTP de validação
     except HTTPException:
