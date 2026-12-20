@@ -112,7 +112,14 @@ namespace FinanceiroApi.Controllers
                     {
                         Descricao = g.Key.Descricao,
                         Local = g.Key.LocalNome,
-                        ValorTotal = g.Sum(x => x.Preco * (decimal)x.Quantidade)
+                        // CI-023 - Prioriza o valor fiscal
+                        ValorTotal = g.Sum(x =>
+                            x.ValorTotal ??
+                            Math.Round(
+                                x.Preco * (decimal)x.Quantidade,
+                                2
+                            )
+                        )
                     })
                     .OrderByDescending(x => x.ValorTotal)
                     .Take(10)

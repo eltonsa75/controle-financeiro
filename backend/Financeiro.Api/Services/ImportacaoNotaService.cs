@@ -308,6 +308,7 @@ namespace FinanceiroApi.Services
                         (dadosMapeados.Itens ?? new List<ItemPythonDto>())
                         .Where(i => i != null)
                         .Select(i => new ItemLancamento
+
                         {
                             Descricao =
                                 i.Descricao?.Trim() ?? string.Empty,
@@ -329,6 +330,9 @@ namespace FinanceiroApi.Services
                                     : i.Categoria.Trim(),
 
                             Quantidade = i.Quantidade,
+
+                            // CI-023 - Preserva o valor fiscal do item
+                            ValorTotal = i.ValorTotal,
 
                             // CI-022 - Preserva a unidade extraída da nota fiscal
                             Unidade = i.Unidade?.Trim().ToLowerInvariant(),
@@ -413,10 +417,8 @@ namespace FinanceiroApi.Services
                         Categoria = item.Categoria,
 
                         Quantidade = item.Quantidade,
-
-                        // CI-022 - Preserva a unidade durante a operação transacional
+                        ValorTotal = item.ValorTotal,
                         Unidade = item.Unidade,
-
                         Preco = item.Preco,
                         Comprado = item.Comprado
 
@@ -663,15 +665,18 @@ namespace FinanceiroApi.Services
 
             // ============================================================
             // 16. SOMA DOS ITENS
+            // CI-023 - Prioriza o valor total fiscal
             // ============================================================
 
             decimal somaItens =
-                lancamento.Itens.Any()
-                    ? lancamento.Itens.Sum(
-                        it =>
-                            (decimal)it.Quantidade *
-                            it.Preco)
-                    : 0;
+                lancamento.Itens.Sum(it =>
+                    it.ValorTotal ??
+                    Math.Round(
+                        (decimal)it.Quantidade * it.Preco,
+                        2,
+                        MidpointRounding.AwayFromZero
+                    )
+                );
 
 
             // ============================================================

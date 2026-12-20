@@ -65,6 +65,10 @@ namespace FinanceiroApi.Data
                 entity.Property(e => e.Unidade).IsRequired(false).HasMaxLength(50).HasDefaultValue("un");
                 entity.Property(e => e.Descricao).IsRequired(false).HasMaxLength(255);
                 entity.Property(e => e.UsuarioId).IsRequired().HasMaxLength(128);
+                // CI-023 - Precisão do valor total fiscal
+                entity.Property(e => e.ValorTotal)
+                      .HasPrecision(18, 2)
+                      .IsRequired(false);
 
                 // ====================================================
                 // CI-023 - Normalização e identificação dos produtos

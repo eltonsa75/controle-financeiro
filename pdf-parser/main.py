@@ -13,6 +13,7 @@ import json
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from thefuzz import fuzz, process
+from decimal import Decimal, ROUND_HALF_UP
 
 # CI-023 - Normalização e identificação inteligente de produtos
 from normalizador import normalizar_produto
@@ -181,6 +182,50 @@ def extrair_valores_financeiros(texto):
         "desconto": desconto,
         "valorPago": valor_pago
     }
+
+def extrair_valor_total_item(
+    linha: str,
+    qtd: float,
+    preco: float
+) -> float:
+
+    moeda = r"\d+(?:\.\d{3})*,\d{2}"
+
+    # Formato com identificação explícita do total.
+    match = re.search(
+        rf"(?:Vl\.?\s*Total|Valor\s*Total)"
+        rf"\s*:?\s*(?:R\$\s*)?({moeda})",
+        linha,
+        re.IGNORECASE
+    )
+
+    # Formato SEFAZ: preço unitário seguido do total.
+    if not match:
+        match = re.search(
+            rf"Unit?\.?:?\s*[\d.,]+\s+({moeda})\s*$",
+            linha,
+            re.IGNORECASE
+        )
+
+    if match:
+        valor = (
+            match.group(1)
+            .replace(".", "")
+            .replace(",", ".")
+        )
+
+        return float(Decimal(valor))
+
+    # Fallback para documentos sem total individual.
+    total = (
+        Decimal(str(qtd)) *
+        Decimal(str(preco))
+    ).quantize(
+        Decimal("0.01"),
+        rounding=ROUND_HALF_UP
+    )
+
+    return float(total)
 
 
 @app.post("/extrair-nota")
@@ -407,8 +452,12 @@ async def extrair_nota(file: UploadFile = File(...)):
                             )
 
 
-                            # 🎯 CORREÇÃO CRÍTICA: Calcula o valor total do item multiplicando Qtd por Preço Unitário
-                            valor_total_item = round(qtd * preco, 2)
+                            # CI-023 - Preserva o valor fiscal original do produto
+                            valor_total_item = extrair_valor_total_item(
+                                linha_str,
+                                qtd,
+                                preco
+                            )
 
 
 

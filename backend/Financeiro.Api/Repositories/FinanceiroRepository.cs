@@ -89,16 +89,29 @@ namespace Financeiro.Api.Repositories
                             NULLIF(TRIM(i.Categoria), ''),
                             'Geral'
                         ) AS Categoria,
-                        CASE
-                            WHEN totais.TotalBruto > 0 THEN
-                                ABS(l.Valor) * ABS(i.Preco * i.Quantidade) / totais.TotalBruto
-                            ELSE 0
-                        END AS Valor
+                      CASE
+                        WHEN totais.TotalBruto > 0 THEN
+                            ABS(l.Valor) *
+                            ABS(
+                                COALESCE(
+                                    i.ValorTotal,
+                                    ROUND(i.Preco * i.Quantidade, 2)
+                                )
+                            ) / totais.TotalBruto
+                        ELSE 0
+                    END AS Valor
                     FROM ItensLancamento i
                     INNER JOIN Lancamentos l ON l.Id = i.LancamentoId
                     INNER JOIN (
                         SELECT LancamentoId,
-                               SUM(ABS(Preco * Quantidade)) AS TotalBruto
+                              SUM(
+                                ABS(
+                                    COALESCE(
+                                        ValorTotal,
+                                        ROUND(Preco * Quantidade, 2)
+                                    )
+                                )
+                            ) AS TotalBruto
                         FROM ItensLancamento
                         GROUP BY LancamentoId
                     ) totais ON totais.LancamentoId = l.Id
@@ -204,168 +217,123 @@ namespace Financeiro.Api.Repositories
             }
             using var conn = Connection;
             const string sql = @"
+    SELECT
+        Dados.Categoria,
+        ROUND(SUM(Dados.Valor), 2) AS ValorGastoAno,
+        MAX(Dados.MetaMensalBase) AS MetaMensalBase
+    FROM
+    (
+        -- =====================================================
+        -- 1. ITENS DAS NOTAS IMPORTADAS
+        -- =====================================================
         SELECT
-            Dados.Categoria,
-            SUM(Dados.Valor) AS ValorGastoAno,
-            MAX(Dados.MetaMensalBase) AS MetaMensalBase
-        FROM
+            COALESCE(
+                NULLIF(TRIM(cItem.Nome), ''),
+                NULLIF(TRIM(i.Categoria), ''),
+                'Geral'
+            ) AS Categoria,
+
+            CASE
+                WHEN totais.TotalBruto > 0 THEN
+                    ABS(l.Valor) *
+                    ABS(
+                        COALESCE(
+                            i.ValorTotal,
+                            ROUND(i.Preco * i.Quantidade, 2)
+                        )
+                    ) / totais.TotalBruto
+                ELSE 0
+            END AS Valor,
+
+            l.UsuarioId,
+
+            COALESCE(cItem.MetaMensal, 0) AS MetaMensalBase
+
+        FROM ItensLancamento i
+
+        INNER JOIN Lancamentos l
+            ON i.LancamentoId = l.Id
+
+        INNER JOIN
         (
-            -- =====================================================
-            -- 1. ITENS DAS NOTAS IMPORTADAS
-            -- =====================================================
             SELECT
-                CASE
-                    WHEN LOWER(TRIM(i.Categoria)) = 'mercearia'
-                        THEN 'Mercearia'
+                LancamentoId,
+                SUM(
+                    ABS(
+                        COALESCE(
+                            ValorTotal,
+                            ROUND(Preco * Quantidade, 2)
+                        )
+                    )
+                ) AS TotalBruto
+            FROM ItensLancamento
+            GROUP BY LancamentoId
+        ) totais
+            ON totais.LancamentoId = l.Id
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('laticínios e frios', 'laticinios e frios', 'laticínios', 'laticinios')
-                        THEN 'Laticínios e Frios'
+        LEFT JOIN Categorias cItem
+            ON cItem.Id = i.CategoriaId
+            AND cItem.UsuarioId = l.UsuarioId
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('snacks e doces', 'snacks', 'doces')
-                        THEN 'Snacks e Doces'
+        WHERE
+            l.DataEmissao >= @Inicio
+            AND l.DataEmissao < @Fim
+            AND LOWER(TRIM(l.Tipo)) = 'despesa'
+            AND l.UsuarioId = @UsuarioId
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'padaria'
-                        THEN 'Padaria'
+        UNION ALL
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('açougue', 'acougue')
-                        THEN 'Açougue'
+        -- =====================================================
+        -- 2. LANCAMENTOS MANUAIS SEM ITENS
+        -- =====================================================
+        SELECT
+            COALESCE(
+                NULLIF(TRIM(c.Nome), ''),
+                'Geral'
+            ) AS Categoria,
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'bebidas'
-                        THEN 'Bebidas'
+            ABS(l.Valor) AS Valor,
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'limpeza'
-                        THEN 'Limpeza'
+            l.UsuarioId,
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('higiene e saúde', 'higiene e saude', 'higiene')
-                        THEN 'Higiene e Saúde'
+            COALESCE(c.MetaMensal, 0) AS MetaMensalBase
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('farmácia', 'farmacia')
-                        THEN 'Farmácia'
+        FROM Lancamentos l
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'hortifruti'
-                        THEN 'Hortifruti'
+        LEFT JOIN Categorias c
+            ON l.CategoriaId = c.Id
+            AND c.UsuarioId = l.UsuarioId
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('pet shop', 'petshop')
-                        THEN 'Pet Shop'
+        WHERE
+            l.DataEmissao >= @Inicio
+            AND l.DataEmissao < @Fim
+            AND LOWER(TRIM(l.Tipo)) = 'despesa'
+            AND l.UsuarioId = @UsuarioId
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('automóvel', 'automovel', 'estacionamento', 'transporte')
-                        THEN 'Automóvel'
+            AND NOT EXISTS
+            (
+                SELECT 1
+                FROM ItensLancamento i2
+                WHERE i2.LancamentoId = l.Id
+            )
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'suplementos'
-                        THEN 'Suplementos'
+    ) AS Dados
 
-                    WHEN LOWER(TRIM(i.Categoria)) = 'lazer'
-                        THEN 'Lazer'
+    GROUP BY Dados.Categoria
 
-                    WHEN LOWER(TRIM(i.Categoria)) IN
-                        ('educação', 'educacao')
-                        THEN 'Educação'
-
-                    WHEN LOWER(TRIM(i.Categoria)) = 'roupas'
-                        THEN 'Roupas'
-
-                    ELSE 'Geral'
-                END AS Categoria,
-
-                ABS(i.Preco * i.Quantidade) AS Valor,
-
-                l.UsuarioId,
-
-                COALESCE(cItem.MetaMensal, 0) AS MetaMensalBase
-
-            FROM ItensLancamento i
-
-            INNER JOIN Lancamentos l
-                ON i.LancamentoId = l.Id
-
-            LEFT JOIN Categorias cItem
-                ON LOWER(TRIM(cItem.Nome)) =
-                   LOWER(TRIM(i.Categoria))
-                AND cItem.UsuarioId = l.UsuarioId
-
-            WHERE
-                YEAR(l.DataEmissao) = YEAR(CURDATE())
-                AND LOWER(TRIM(l.Tipo)) = 'despesa'
-                AND l.UsuarioId = @UsuarioId
-
-            UNION ALL
-
-            -- =====================================================
-            -- 2. LANÇAMENTOS MANUAIS SEM ITENS
-            -- =====================================================
-            SELECT
-                CASE
-                    WHEN LOWER(TRIM(c.Nome)) IN
-                        ('automóvel', 'automovel', 'transporte')
-                        THEN 'Automóvel'
-
-                    WHEN LOWER(TRIM(c.Nome)) = 'estacionamento'
-                        THEN 'Estacionamento'
-
-                    WHEN LOWER(TRIM(c.Nome)) IN
-                        ('açougue', 'acougue')
-                        THEN 'Açougue'
-
-                    WHEN LOWER(TRIM(c.Nome)) IN
-                        ('educação', 'educacao')
-                        THEN 'Educação'
-
-                    WHEN LOWER(TRIM(c.Nome)) IN
-                        ('farmácia', 'farmacia')
-                        THEN 'Farmácia'
-
-                    WHEN LOWER(TRIM(c.Nome)) IN
-                        ('higiene e saúde', 'higiene e saude', 'higiene')
-                        THEN 'Higiene e Saúde'
-
-                    ELSE c.Nome
-                END AS Categoria,
-
-                ABS(l.Valor) AS Valor,
-
-                l.UsuarioId,
-
-                COALESCE(c.MetaMensal, 0) AS MetaMensalBase
-
-            FROM Lancamentos l
-
-            INNER JOIN Categorias c
-                ON l.CategoriaId = c.Id
-
-            WHERE
-                YEAR(l.DataEmissao) = YEAR(CURDATE())
-                AND LOWER(TRIM(l.Tipo)) = 'despesa'
-                AND l.UsuarioId = @UsuarioId
-
-                AND NOT EXISTS
-                (
-                    SELECT 1
-                    FROM ItensLancamento i2
-                    WHERE i2.LancamentoId = l.Id
-                )
-
-        ) AS Dados
-
-        GROUP BY Dados.Categoria
-
-        ORDER BY ValorGastoAno DESC;
-    ";
+    ORDER BY ValorGastoAno DESC;
+";
 
             // CI-030 - Consulta os dados no MySQL
             var resultado = (await conn.QueryAsync<GastosAnuaisCategoriaDTO>(
-                sql,
-                new
-                {
-                    UsuarioId = usuarioId
-                }
-            )).ToList();
+     sql,
+     new
+     {
+         UsuarioId = usuarioId,
+         Inicio = new DateTime(anoAtual, 1, 1),
+         Fim = new DateTime(anoAtual + 1, 1, 1)
+     }
+ )).ToList();
 
             // CI-030 - Armazena o resultado no Redis por 5 minutos
             try

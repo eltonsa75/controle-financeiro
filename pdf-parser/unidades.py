@@ -7,8 +7,7 @@
 import re
 from typing import Optional, Tuple
 
-
-VERSAO_UNIDADES = "1.1.0"
+VERSAO_UNIDADES = "1.1.1"
 
 
 MAPA_UNIDADES = {
@@ -47,6 +46,7 @@ MAPA_UNIDADES = {
     "PTE9": "un",
     "LTA9": "un",
     "FRC9": "un",
+    "AM": "un",
 
     # Duzias
     "DZ": "dz",

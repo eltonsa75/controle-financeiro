@@ -117,6 +117,10 @@ namespace Financeiro.Api.Migrations
                         .HasColumnType("varchar(128)")
                         .UseCollation("utf8mb4_0900_bin");
 
+                    b.Property<decimal?>("ValorTotal")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoriaId");

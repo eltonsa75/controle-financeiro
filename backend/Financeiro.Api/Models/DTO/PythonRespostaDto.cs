@@ -33,6 +33,10 @@ namespace Financeiro.Api.Models.DTO
         [JsonPropertyName("preco")]
         public decimal Preco { get; set; }
 
+        // CI-023 - Valor total fiscal do produto
+        [JsonPropertyName("valorTotal")]
+        public decimal? ValorTotal { get; set; }
+
         [JsonPropertyName("categoria")]
         public string Categoria { get; set; }
     }

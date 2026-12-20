@@ -5,7 +5,7 @@ from normalizador import normalizar_produto
 from similaridade import classificar_por_similaridade
 
 
-VERSAO_CLASSIFICADOR = "1.3.1"
+VERSAO_CLASSIFICADOR = "1.3.2"
 
 # Níveis operacionais de confiança
 CONFIANCA_ALTA = "alta"
@@ -176,6 +176,8 @@ REGRAS_PRIORIDADE = [
         "MOLHO YAKISSOBA",
         "FARINHA DE MANDIOCA",
         "FARINHA MANDIOCA",
+        "MOSTARDA",
+        "SUCRILHOS",
     ]),
 
     # 09 - Laticínios e Frios
@@ -256,6 +258,7 @@ REGRAS_PRIORIDADE = [
         "COLA INSTANTANEA",
         "SUPER BONDER",
         "SACOLA INSTITUCIONAL",
+        "SACOLA ASSAI",
     ]),
 
     # 13 - Bebidas
@@ -313,6 +316,9 @@ REGRAS_PRIORIDADE = [
         "PESSEGO",
         "UVA",
         "KIWI",
+        "ABOBRINHA",
+        "SALSA",
+        "CEBOLINHA",
     ]),
 
     # 17 - Mercearia: produtos gerais

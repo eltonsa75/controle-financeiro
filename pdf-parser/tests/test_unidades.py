@@ -118,6 +118,17 @@ class TestUnidades(unittest.TestCase):
         self.assertEqual(unidade_original, "BDJ9")
         self.assertEqual(unidade, "un")
 
+    def test_normalizar_unidade_am(self):
+        self.assertEqual(normalizar_unidade("AM"), "un")
+
+    def test_extrair_unidade_am(self):
+        linha = "Qtde.:1 UN: Am Vl. Unit.: 19,9"
+
+        unidade_original, unidade = extrair_unidade(linha)
+
+        self.assertEqual(unidade_original, "AM")
+        self.assertEqual(unidade, "un")
+
 
 if __name__ == "__main__":
     unittest.main()

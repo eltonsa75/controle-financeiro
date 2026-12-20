@@ -142,8 +142,26 @@ public class NotaFiscalValidationService
 
             try
             {
-                totalItens +=
-                    (decimal)item.Quantidade * item.Preco;
+                // CI-023 - Prioriza o valor fiscal do produto.
+                decimal valorCalculado = Math.Round(
+                    (decimal)item.Quantidade * item.Preco,
+                    2,
+                    MidpointRounding.AwayFromZero
+                );
+
+                decimal valorItem =
+                    item.ValorTotal ?? valorCalculado;
+
+                if (valorItem < 0 ||
+                    valorItem != Math.Round(valorItem, 2))
+                {
+                    return (
+                        false,
+                        $"Valor total inválido no produto: {item.Descricao}."
+                    );
+                }
+
+                totalItens += valorItem;
             }
             catch (OverflowException)
             {
@@ -171,6 +189,25 @@ public class NotaFiscalValidationService
                 false,
                 "O subtotal da nota fiscal é inválido."
             );
+        }
+
+        // CI-023 - Consistência entre produtos e subtotal.
+        if (nota.Subtotal.HasValue)
+        {
+            const decimal tolerancia = 0.05m;
+
+            decimal diferenca = Math.Abs(
+                nota.Subtotal.Value - totalItens
+            );
+
+            if (diferenca > tolerancia)
+            {
+                return (
+                    false,
+                    "O total dos produtos extraídos não corresponde " +
+                    "ao subtotal informado na nota fiscal."
+                );
+            }
         }
 
         // 8. Valida o desconto.

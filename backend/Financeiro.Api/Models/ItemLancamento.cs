@@ -26,7 +26,11 @@ namespace Financeiro.Api.Models
         public string? IdentificadorProduto { get; set; }
 
         public decimal Preco { get; set; }
+
         public double Quantidade { get; set; }
+
+        // CI-023 - Valor total fiscal do produto
+        public decimal? ValorTotal { get; set; }
 
         public string Categoria { get; set; } = "Geral";
         public string Unidade { get; set; } = "un";
