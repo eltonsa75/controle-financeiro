@@ -108,3 +108,95 @@ def extrair_conteudo(descricao):
     })
 
     return resultado
+
+
+# ============================================================
+# CI-024 - Identificacao de marcas
+# ============================================================
+
+MARCAS_REFERENCIA = {
+    "KICALDO": ("KICALDO",),
+    "CAMIL": ("CAMIL",),
+    "TIO JOAO": ("TIO JOAO",),
+    "3 CORACOES": ("3 CORACOES", "3CORACOES"),
+    "NATIVE": ("NATIVE",),
+    "HELLMANNS": ("HELLMANNS", "HELLMANN S"),
+    "NISSIN": ("NISSIN",),
+    "DONA BENTA": ("DONA BENTA",),
+    "QUAKER": ("QUAKER",),
+    "NESTLE": ("NESTLE",),
+    "DORIANA": ("DORIANA",),
+    "TIROLEZ": ("TIROLEZ",),
+    "AURORA": ("AURORA",),
+    "VIGOR": ("VIGOR",),
+    "ITAMBE": ("ITAMBE",),
+    "ITALAC": ("ITALAC",),
+    "PIRACANJUBA": ("PIRACANJUBA",),
+    "BATAVO": ("BATAVO",),
+    "DANONE": ("DANONE",),
+    "PERDIGAO": ("PERDIGAO",),
+    "KIM": ("KIM",),
+    "PANCO": ("PANCO",),
+    "PULLMAN": ("PULLMAN",),
+    "VITARELLA": ("VITARELLA",),
+    "DOVE": ("DOVE",),
+    "REXONA": ("REXONA",),
+    "COLGATE": ("COLGATE",),
+    "SENSODYNE": ("SENSODYNE",),
+    "OMO": ("OMO",),
+    "COMFORT": ("COMFORT",),
+    "VANISH": ("VANISH",),
+    "PANASONIC": ("PANASONIC",),
+    "HAVAIANAS": ("HAVAIANAS",),
+    "PEDIGREE": ("PEDIGREE",),
+}
+
+
+def extrair_marca(descricao):
+
+    texto = normalizar_produto(descricao)
+
+    resultado = {
+        "identificado": False,
+        "marca": None,
+        "candidatos": [],
+        "status": "nao_identificado",
+    }
+
+    if not texto:
+        return resultado
+
+    marcas_encontradas = set()
+
+    for marca, aliases in MARCAS_REFERENCIA.items():
+
+        for alias in aliases:
+
+            padrao = (
+                r"\b" + re.escape(alias) + r"\b"
+            )
+
+            if re.search(padrao, texto):
+                marcas_encontradas.add(marca)
+                break
+
+    resultado["candidatos"] = sorted(
+        marcas_encontradas
+    )
+
+    if len(marcas_encontradas) > 1:
+
+        resultado["status"] = "ambiguo"
+        return resultado
+
+    if len(marcas_encontradas) == 1:
+
+        resultado["marca"] = next(
+            iter(marcas_encontradas)
+        )
+
+        resultado["identificado"] = True
+        resultado["status"] = "identificado"
+
+    return resultado
+
