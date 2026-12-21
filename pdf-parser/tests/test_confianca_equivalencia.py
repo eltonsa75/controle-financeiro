@@ -269,3 +269,41 @@ def test_simetria_confianca(
         resultado_ab["equivalencia_confirmada"]
         is False
     )
+
+    # ============================================================
+# CI-024 - REGRESSAO DA AUDITORIA COM DADOS REAIS
+# ============================================================
+
+@pytest.mark.parametrize(
+    "descricao_a, descricao_b, motivo",
+    [
+        (
+            "RF.BOV.MOIDA CHULETAO CONG.",
+            "BOV.MOIDA CHULETAO",
+            "conteudo_ausente_ou_ambiguo",
+        ),
+        (
+            "BISNAGUINHA KIM",
+            "BISNAG KIM 300G",
+            "conteudo_ausente_ou_ambiguo",
+        ),
+    ]
+)
+def test_regressao_auditoria_dados_reais(
+    descricao_a,
+    descricao_b,
+    motivo
+):
+
+    resultado = avaliar_equivalencia(
+        descricao_a,
+        descricao_b
+    )
+
+    assert resultado["status"] == "revisao"
+
+    assert resultado["nivel_confianca"] == "revisao"
+
+    assert resultado["equivalencia_confirmada"] is False
+
+    assert motivo in resultado["motivos"]
