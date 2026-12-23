@@ -37,6 +37,14 @@ namespace Financeiro.Api.Models.DTO
         [JsonPropertyName("valorTotal")]
         public decimal? ValorTotal { get; set; }
 
+        // CI-024 - Origem do valor total do produto
+        [JsonPropertyName("origemValorTotal")]
+        public string? OrigemValorTotal { get; set; }
+
+        // CI-024 - Metodo de extracao do valor total
+        [JsonPropertyName("metodoExtracaoValorTotal")]
+        public string? MetodoExtracaoValorTotal { get; set; }
+
         [JsonPropertyName("categoria")]
         public string Categoria { get; set; }
     }

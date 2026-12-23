@@ -183,49 +183,103 @@ def extrair_valores_financeiros(texto):
         "valorPago": valor_pago
     }
 
-def extrair_valor_total_item(
+# ============================================================
+# CI-024.03.05 - Identificacao da origem dos valores
+# ============================================================
+
+def extrair_valor_total_item_detalhado(
     linha: str,
     qtd: float,
     preco: float
-) -> float:
+) -> dict:
 
     moeda = r"\d+(?:\.\d{3})*,\d{2}"
 
-    # Formato com identificação explícita do total.
+    # ========================================================
+    # 1. Total identificado explicitamente no documento
+    # ========================================================
+
     match = re.search(
         rf"(?:Vl\.?\s*Total|Valor\s*Total)"
-        rf"\s*:?\s*(?:R\$\s*)?({moeda})",
+        rf"\s*:?\s*(?:R\$\s*)?({moeda})(?![\d.,])",
         linha,
         re.IGNORECASE
     )
 
-    # Formato SEFAZ: preço unitário seguido do total.
-    if not match:
-        match = re.search(
-            rf"Unit?\.?:?\s*[\d.,]+\s+({moeda})\s*$",
-            linha,
-            re.IGNORECASE
-        )
-
     if match:
+
         valor = (
             match.group(1)
             .replace(".", "")
             .replace(",", ".")
         )
 
-        return float(Decimal(valor))
+        return {
+            "valorTotal": float(Decimal(valor)),
+            "origemValorTotal": "fiscal_extraido",
+            "metodoExtracaoValorTotal": "total_explicito",
+        }
 
-    # Fallback para documentos sem total individual.
+    # ========================================================
+    # 2. Formato SEFAZ: preco unitario seguido do total
+    # ========================================================
+
+    match = re.search(
+        rf"Unit?\.?:?\s*[\d.,]+\s+({moeda})\s*$",
+        linha,
+        re.IGNORECASE
+    )
+
+    if match:
+
+        valor = (
+            match.group(1)
+            .replace(".", "")
+            .replace(",", ".")
+        )
+
+        return {
+            "valorTotal": float(Decimal(valor)),
+            "origemValorTotal": "fiscal_extraido",
+            "metodoExtracaoValorTotal": "total_pos_unitario",
+        }
+
+    # ========================================================
+    # 3. Fallback para documentos sem total individual
+    # ========================================================
+
     total = (
-        Decimal(str(qtd)) *
-        Decimal(str(preco))
+        Decimal(str(qtd))
+        * Decimal(str(preco))
     ).quantize(
         Decimal("0.01"),
         rounding=ROUND_HALF_UP
     )
 
-    return float(total)
+    return {
+        "valorTotal": float(total),
+        "origemValorTotal": "calculado",
+        "metodoExtracaoValorTotal": "quantidade_x_preco",
+    }
+
+
+# ============================================================
+# Compatibilidade com a CI-023 e testes existentes
+# ============================================================
+
+def extrair_valor_total_item(
+    linha: str,
+    qtd: float,
+    preco: float
+) -> float:
+
+    resultado = extrair_valor_total_item_detalhado(
+        linha,
+        qtd,
+        preco
+    )
+
+    return resultado["valorTotal"]
 
 
 @app.post("/extrair-nota")
@@ -452,12 +506,14 @@ async def extrair_nota(file: UploadFile = File(...)):
                             )
 
 
-                            # CI-023 - Preserva o valor fiscal original do produto
-                            valor_total_item = extrair_valor_total_item(
+                            # CI-024 - Preserva o valor total e identifica sua origem
+                            dados_valor_item = extrair_valor_total_item_detalhado(
                                 linha_str,
                                 qtd,
                                 preco
                             )
+
+                            valor_total_item = dados_valor_item["valorTotal"]
 
 
 
@@ -471,6 +527,16 @@ async def extrair_nota(file: UploadFile = File(...)):
                                 "unidade_original": unidade_original,
                                 "preco": preco,
                                 "valorTotal": valor_total_item,
+
+                                # CI-024 - Rastreabilidade do valor
+                                "origemValorTotal": dados_valor_item[
+                                    "origemValorTotal"
+                                ],
+
+                                "metodoExtracaoValorTotal": dados_valor_item[
+                                    "metodoExtracaoValorTotal"
+                                ],
+
                                 "categoria": categoria_detectada
                             })
 
