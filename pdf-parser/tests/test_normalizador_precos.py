@@ -10,6 +10,7 @@ import pytest
 from normalizador_precos import (
     normalizar_quantidade,
     calcular_preco_padronizado,
+    calcular_preco_embalagem,
 )
 
 
@@ -439,3 +440,334 @@ def test_preservar_precisao_preco_padronizado():
     # durante a comparacao interna.
 
     assert preco != Decimal("13.33")
+
+# ============================================================
+# CI-024.03.04 - Tratamento de embalagens multiplas
+# ============================================================
+
+
+# ============================================================
+# 14. EMBALAGENS COM CONTEUDO IDENTIFICADO
+# ============================================================
+
+@pytest.mark.parametrize(
+    "descricao,quantidade,unidade,total,conteudo,preco,base",
+    [
+        (
+            "MAIONESE HELLMANNS 500G",
+            "1", "un", "12.90", "0.5", "25.80", "kg"
+        ),
+        (
+            "MAIONESE HELLMANNS 2X500G",
+            "1", "pct", "21.90", "1", "21.90", "kg"
+        ),
+        (
+            "MAIONESE HELLMANNS 2X500G",
+            "2", "pct", "43.80", "2", "21.90", "kg"
+        ),
+        (
+            "REFRIGERANTE 6X350ML",
+            "1", "cx", "18.90", "2.1", "9.00", "lt"
+        ),
+        (
+            "REFRIGERANTE 6X350ML",
+            "2", "cx", "37.80", "4.2", "9.00", "lt"
+        ),
+        (
+            "LEITE PIRACANJUBA 12X1L",
+            "1", "cx", "59.88", "12", "4.99", "lt"
+        ),
+        (
+            "IOGURTE BATAVO 450G",
+            "3", "un", "35.10", "1.35", "26", "kg"
+        ),
+    ]
+)
+def test_calcular_preco_embalagem_identificada(
+    descricao,
+    quantidade,
+    unidade,
+    total,
+    conteudo,
+    preco,
+    base
+):
+
+    resultado = calcular_preco_embalagem(
+        descricao=descricao,
+        quantidade=quantidade,
+        unidade=unidade,
+        valor_total=total,
+        quantidade_refere_embalagem=True
+    )
+
+    assert resultado["identificado"] is True
+    assert resultado["status"] == "identificado"
+
+    assert (
+        resultado["quantidade_base"]
+        == Decimal(conteudo)
+    )
+
+    assert (
+        resultado["preco_padronizado"]
+        == Decimal(preco)
+    )
+
+    assert resultado["unidade_base"] == base
+
+    assert (
+        resultado["origem_quantidade"]
+        == "conteudo_descricao"
+    )
+
+
+# ============================================================
+# 15. EVITA MULTIPLICACAO DUPLICADA
+# ============================================================
+
+@pytest.mark.parametrize(
+    "descricao,quantidade,unidade,total,base,preco",
+    [
+        (
+            "CARNE BOVINA 500G",
+            "1.5", "kg", "45.00", "kg", "30.00"
+        ),
+        (
+            "QUEIJO 500G",
+            "500", "g", "22.50", "kg", "45.00"
+        ),
+        (
+            "SUCO 1L",
+            "2", "lt", "14.00", "lt", "7.00"
+        ),
+        (
+            "REFRIGERANTE 6X350ML",
+            "2100", "ml", "18.90", "lt", "9.00"
+        ),
+    ]
+)
+def test_nao_multiplicar_conteudo_duplicado(
+    descricao,
+    quantidade,
+    unidade,
+    total,
+    base,
+    preco
+):
+
+    resultado = calcular_preco_embalagem(
+        descricao=descricao,
+        quantidade=quantidade,
+        unidade=unidade,
+        valor_total=total
+    )
+
+    assert resultado["identificado"] is True
+
+    assert (
+        resultado["preco_padronizado"]
+        == Decimal(preco)
+    )
+
+    assert resultado["unidade_base"] == base
+
+    assert (
+        resultado["origem_quantidade"]
+        == "unidade_informada"
+    )
+
+
+# ============================================================
+# 16. EMBALAGENS MULTIPLAS SEM CONFIRMACAO
+# ============================================================
+
+@pytest.mark.parametrize(
+    "descricao,unidade",
+    [
+        ("MAIONESE HELLMANNS 2X500G", "un"),
+        ("REFRIGERANTE 6X350ML", "cx"),
+        ("LEITE PIRACANJUBA 12X1L", "pct"),
+    ]
+)
+def test_embalagem_multipla_sem_confirmacao(
+    descricao,
+    unidade
+):
+
+    resultado = calcular_preco_embalagem(
+        descricao=descricao,
+        quantidade=2,
+        unidade=unidade,
+        valor_total="50.00"
+    )
+
+    assert resultado["identificado"] is False
+    assert resultado["status"] == "revisao"
+
+    assert (
+        resultado["motivo"]
+        == "quantidade_embalagem_nao_confirmada"
+    )
+
+    assert resultado["preco_padronizado"] is None
+    assert resultado["quantidade_base"] is None
+
+
+# ============================================================
+# 17. CONTEUDOS AUSENTES OU AMBIGUOS
+# ============================================================
+
+@pytest.mark.parametrize(
+    "descricao,motivo",
+    [
+        (
+            "ARROZ KICALDO AGULHINHA T 1",
+            "conteudo_embalagem_nao_identificado"
+        ),
+        (
+            "SACO DE LIXO 60X70",
+            "conteudo_embalagem_nao_identificado"
+        ),
+        (
+            "KIT SHAMPOO 300ML CONDICIONADOR 200ML",
+            "conteudo_embalagem_ambiguo"
+        ),
+        (
+            "CREATINA 500MG",
+            "conteudo_embalagem_revisao"
+        ),
+        (
+            "ARROZ 1.000G",
+            "conteudo_embalagem_ambiguo"
+        ),
+        (
+            "ARROZ 0KG",
+            "conteudo_embalagem_invalido"
+        ),
+    ]
+)
+def test_embalagem_conteudo_nao_confiavel(
+    descricao,
+    motivo
+):
+
+    resultado = calcular_preco_embalagem(
+        descricao=descricao,
+        quantidade=1,
+        unidade="un",
+        valor_total="10.00"
+    )
+
+    assert resultado["identificado"] is False
+    assert resultado["status"] == "revisao"
+    assert resultado["motivo"] == motivo
+    assert resultado["preco_padronizado"] is None
+
+
+# ============================================================
+# 18. PRESERVACAO DA ORIGEM FINANCEIRA
+# ============================================================
+
+def test_preservar_origem_valor_calculado_embalagem():
+
+    resultado = calcular_preco_embalagem(
+        descricao="MAIONESE HELLMANNS 2X500G",
+        quantidade=2,
+        unidade="pct",
+        preco_unitario="21.90",
+        quantidade_refere_embalagem=True
+    )
+
+    assert resultado["identificado"] is True
+    assert resultado["origem_valor"] == "calculado"
+
+    assert (
+        resultado["valor_total_utilizado"]
+        == Decimal("43.80")
+    )
+
+    assert (
+        resultado["preco_padronizado"]
+        == Decimal("21.90")
+    )
+
+
+def test_preservar_origem_total_informado_embalagem():
+
+    resultado = calcular_preco_embalagem(
+        descricao="MAIONESE HELLMANNS 2X500G",
+        quantidade=2,
+        unidade="pct",
+        preco_unitario="25.00",
+        valor_total="43.80",
+        quantidade_refere_embalagem=True
+    )
+
+    assert resultado["identificado"] is True
+
+    assert (
+        resultado["origem_valor"]
+        == "total_informado_origem_nao_verificada"
+    )
+
+    assert (
+        resultado["valor_total_utilizado"]
+        == Decimal("43.80")
+    )
+
+    assert (
+        resultado["preco_padronizado"]
+        == Decimal("21.90")
+    )
+
+
+# ============================================================
+# 19. QUANTIDADES E VALORES INVALIDOS
+# ============================================================
+
+@pytest.mark.parametrize(
+    "quantidade,unidade,total,status,motivo",
+    [
+        (
+            "0", "un", "10.00",
+            "invalido", "quantidade_invalida"
+        ),
+        (
+            "0.5", "pct", "10.00",
+            "revisao", "quantidade_comercial_fracionaria"
+        ),
+        (
+            "2", "cx", "0",
+            "revisao", "valor_total_zero"
+        ),
+        (
+            "1", "un", "-15.00",
+            "invalido", "valor_total_invalido"
+        ),
+        (
+            "1", "XYZ", "10.00",
+            "invalido", "unidade_desconhecida"
+        ),
+    ]
+)
+def test_embalagem_respeita_validacoes(
+    quantidade,
+    unidade,
+    total,
+    status,
+    motivo
+):
+
+    resultado = calcular_preco_embalagem(
+        descricao="MAIONESE HELLMANNS 2X500G",
+        quantidade=quantidade,
+        unidade=unidade,
+        valor_total=total,
+        quantidade_refere_embalagem=True
+    )
+
+    assert resultado["identificado"] is False
+    assert resultado["status"] == status
+    assert resultado["motivo"] == motivo
+    assert resultado["preco_padronizado"] is None
