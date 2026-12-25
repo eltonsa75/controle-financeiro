@@ -271,8 +271,7 @@ def identificar_registro_historico(
             identificador,
         ),
     })
-
-    return resultado   
+    return resultado  
 
 # ============================================================
 # CI-024.04.03 - Agrupamento do historico de compras
