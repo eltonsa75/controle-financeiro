@@ -17,6 +17,7 @@ namespace Financeiro.Api.Models
         [MaxLength(255)]
         public string? DescricaoNormalizada { get; set; }
 
+
         // CI-023 - Código comercial do produto
         [MaxLength(100)]
         public string? CodigoProduto { get; set; }
@@ -31,6 +32,16 @@ namespace Financeiro.Api.Models
 
         // CI-023 - Valor total fiscal do produto
         public decimal? ValorTotal { get; set; }
+
+        // CI-024 - Origem do valor total do produto
+        [MaxLength(32)]
+        [JsonIgnore]
+        public string? OrigemValorTotal { get; set; }
+
+        // CI-024 - Metodo de extracao do valor total
+        [MaxLength(40)]
+        [JsonIgnore]
+        public string? MetodoExtracaoValorTotal { get; set; }
 
         public string Categoria { get; set; } = "Geral";
         public string Unidade { get; set; } = "un";

@@ -179,6 +179,11 @@ namespace FinanceiroApi.Controllers
                     {
                         item.UsuarioId = userId;
 
+                        // CI-024 - Lançamentos recebidos do cliente
+                        // não possuem comprovação de origem fiscal.
+                        item.OrigemValorTotal = null;
+                        item.MetodoExtracaoValorTotal = null;
+
                         if (item.CategoriaId <= 0)
                             item.CategoriaId = lancamento.CategoriaId;
 
@@ -191,7 +196,9 @@ namespace FinanceiroApi.Controllers
                         {
                             return BadRequest(new
                             {
-                                mensagem = $"Categoria inválida para o item {item.Descricao}.",
+                                mensagem =
+                                    $"Categoria inválida para o item {item.Descricao}.",
+
                                 categoriaId = item.CategoriaId
                             });
                         }

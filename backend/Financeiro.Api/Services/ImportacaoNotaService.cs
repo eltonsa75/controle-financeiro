@@ -305,43 +305,67 @@ namespace FinanceiroApi.Services
 
 
                     lancamento.Itens =
-                        (dadosMapeados.Itens ?? new List<ItemPythonDto>())
-                        .Where(i => i != null)
-                        .Select(i => new ItemLancamento
+          (dadosMapeados.Itens ?? new List<ItemPythonDto>())
+          .Where(i => i != null)
+          .Select(i =>
+          {
+              // CI-024 - Valida a rastreabilidade do valor fiscal
+              var rastreabilidade =
+                  RastreabilidadeValorTotalService.Validar(
+                      i.ValorTotal,
+                      i.OrigemValorTotal,
+                      i.MetodoExtracaoValorTotal
+                  );
 
-                        {
-                            Descricao =
-                                i.Descricao?.Trim() ?? string.Empty,
+              return new ItemLancamento
+              {
+                  Descricao =
+                      i.Descricao?.Trim() ?? string.Empty,
 
-                            // CI-023 - Normalização e identificação
-                            DescricaoNormalizada =
-                                ValidarCampoOpcional(i.DescricaoNormalizada, 255),
+                  // CI-023 - Normalização e identificação
+                  DescricaoNormalizada =
+                      ValidarCampoOpcional(
+                          i.DescricaoNormalizada, 255
+                      ),
 
-                            CodigoProduto =
-                                ValidarCampoOpcional(i.CodigoProduto, 100),
+                  CodigoProduto =
+                      ValidarCampoOpcional(
+                          i.CodigoProduto, 100
+                      ),
 
-                            IdentificadorProduto =
-                                ValidarCampoOpcional(i.IdentificadorProduto, 115),
+                  IdentificadorProduto =
+                      ValidarCampoOpcional(
+                          i.IdentificadorProduto, 115
+                      ),
 
-                            // CI-023 - Preserva a categoria de cada produto
-                            Categoria =
-                                string.IsNullOrWhiteSpace(i.Categoria)
-                                    ? "Geral"
-                                    : i.Categoria.Trim(),
+                  // CI-023 - Preserva a categoria de cada produto
+                  Categoria =
+                      string.IsNullOrWhiteSpace(i.Categoria)
+                          ? "Geral"
+                          : i.Categoria.Trim(),
 
-                            Quantidade = i.Quantidade,
+                  Quantidade = i.Quantidade,
 
-                            // CI-023 - Preserva o valor fiscal do item
-                            ValorTotal = i.ValorTotal,
+                  // CI-023 - Preserva o valor fiscal do item
+                  ValorTotal = i.ValorTotal,
 
-                            // CI-022 - Preserva a unidade extraída da nota fiscal
-                            Unidade = i.Unidade?.Trim().ToLowerInvariant(),
+                  // CI-024 - Preserva a origem validada
+                  OrigemValorTotal =
+                      rastreabilidade.OrigemValorTotal,
 
-                            Preco = i.Preco,
+                  MetodoExtracaoValorTotal =
+                      rastreabilidade.MetodoExtracaoValorTotal,
 
-                            Comprado = true
-                        })
-                        .ToList();
+                  // CI-022 - Preserva a unidade extraída
+                  Unidade =
+                      i.Unidade?.Trim().ToLowerInvariant(),
+
+                  Preco = i.Preco,
+
+                  Comprado = true
+              };
+          })
+          .ToList();
 
 
 
@@ -406,23 +430,37 @@ namespace FinanceiroApi.Services
 
 
                 tentativa.Itens = lancamento.Itens
-                    .Select(item => new ItemLancamento
-                    {
-                        Descricao = item.Descricao,
+         .Select(item => new ItemLancamento
+         {
+             Descricao = item.Descricao,
 
-                        // CI-023 - Preserva os dados durante a transação
-                        DescricaoNormalizada = item.DescricaoNormalizada,
-                        CodigoProduto = item.CodigoProduto,
-                        IdentificadorProduto = item.IdentificadorProduto,
-                        Categoria = item.Categoria,
+             // CI-023 - Preserva os dados durante a transação
+             DescricaoNormalizada = item.DescricaoNormalizada,
 
-                        Quantidade = item.Quantidade,
-                        ValorTotal = item.ValorTotal,
-                        Unidade = item.Unidade,
-                        Preco = item.Preco,
-                        Comprado = item.Comprado
+             CodigoProduto = item.CodigoProduto,
 
-                    }).ToList();
+             IdentificadorProduto = item.IdentificadorProduto,
+
+             Categoria = item.Categoria,
+
+             Quantidade = item.Quantidade,
+
+             ValorTotal = item.ValorTotal,
+
+             // CI-024 - Preserva a rastreabilidade fiscal
+             // durante cada tentativa da transação.
+             OrigemValorTotal = item.OrigemValorTotal,
+
+             MetodoExtracaoValorTotal =
+                 item.MetodoExtracaoValorTotal,
+
+             Unidade = item.Unidade,
+
+             Preco = item.Preco,
+
+             Comprado = item.Comprado
+
+         }).ToList();
 
 
 

@@ -98,6 +98,14 @@ namespace Financeiro.Api.Migrations
                     b.Property<int>("LancamentoId")
                         .HasColumnType("int");
 
+                    b.Property<string>("MetodoExtracaoValorTotal")
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("OrigemValorTotal")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
                     b.Property<decimal>("Preco")
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
