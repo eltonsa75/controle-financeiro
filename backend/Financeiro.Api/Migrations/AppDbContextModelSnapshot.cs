@@ -58,6 +58,235 @@ namespace Financeiro.Api.Migrations
                     b.ToTable("Categorias");
                 });
 
+            modelBuilder.Entity("Financeiro.Api.Models.EquivalenciaProduto", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("AtualizadoEmUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("ChavePar")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<DateTime>("CriadoEmUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DataConfirmacaoUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("DataDecisaoUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DescricaoA")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("DescricaoB")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("IdentificadorA")
+                        .IsRequired()
+                        .HasMaxLength(115)
+                        .HasColumnType("varchar(115)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("IdentificadorB")
+                        .IsRequired()
+                        .HasMaxLength(115)
+                        .HasColumnType("varchar(115)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<int>("ItemLancamentoIdA")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemLancamentoIdB")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Metodo")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("MotivoDecisao")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("RevisorId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<long>("Versao")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VersaoMotor")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UsuarioId", "ChavePar")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId", "IdentificadorA");
+
+                    b.HasIndex("UsuarioId", "IdentificadorB");
+
+                    b.HasIndex("UsuarioId", "Status");
+
+                    b.ToTable("EquivalenciasProdutos", (string)null);
+                });
+
+            modelBuilder.Entity("Financeiro.Api.Models.EquivalenciaProdutoHistorico", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Acao")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("ChavePar")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<DateTime>("DataEventoUtc")
+                        .HasPrecision(6)
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DescricaoA")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("DescricaoB")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<long>("EquivalenciaProdutoId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("IdentificadorA")
+                        .IsRequired()
+                        .HasMaxLength(115)
+                        .HasColumnType("varchar(115)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("IdentificadorB")
+                        .IsRequired()
+                        .HasMaxLength(115)
+                        .HasColumnType("varchar(115)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<int>("ItemLancamentoIdA")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ItemLancamentoIdB")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Metodo")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("MotivoDecisao")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("Referencia")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<string>("RevisorId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("StatusAnterior")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("StatusNovo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<string>("UsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .UseCollation("utf8mb4_0900_bin");
+
+                    b.Property<long>("VersaoEquivalencia")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("VersaoMotor")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("VersaoPolitica")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EquivalenciaProdutoId", "UsuarioId");
+
+                    b.HasIndex("EquivalenciaProdutoId", "VersaoEquivalencia")
+                        .IsUnique();
+
+                    b.HasIndex("UsuarioId", "ChavePar");
+
+                    b.HasIndex("UsuarioId", "DataEventoUtc");
+
+                    b.ToTable("EquivalenciasProdutosHistorico", (string)null);
+                });
+
             modelBuilder.Entity("Financeiro.Api.Models.ItemLancamento", b =>
                 {
                     b.Property<int>("Id")
@@ -301,6 +530,18 @@ namespace Financeiro.Api.Migrations
                     b.HasIndex("UsuarioId", "DataMovimentacao");
 
                     b.ToTable("EstoqueMovimentacoes", (string)null);
+                });
+
+            modelBuilder.Entity("Financeiro.Api.Models.EquivalenciaProdutoHistorico", b =>
+                {
+                    b.HasOne("Financeiro.Api.Models.EquivalenciaProduto", "EquivalenciaProduto")
+                        .WithMany()
+                        .HasForeignKey("EquivalenciaProdutoId", "UsuarioId")
+                        .HasPrincipalKey("Id", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("EquivalenciaProduto");
                 });
 
             modelBuilder.Entity("Financeiro.Api.Models.ItemLancamento", b =>

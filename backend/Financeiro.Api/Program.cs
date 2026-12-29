@@ -125,6 +125,12 @@ builder.Services.AddAuthorization();
 builder.Services.AddScoped<FinanceiroRepository>();
 builder.Services.AddScoped<ImportacaoNotaService>();
 
+// CI-024 - Autorização de equivalência de produtos
+builder.Services.AddScoped<FinanceiroApi.Services.AutorizacaoEquivalenciaService>();
+
+// CI-024 - Persistência e auditoria de equivalências
+builder.Services.AddScoped<FinanceiroApi.Services.PersistenciaEquivalenciaService>();
+
 // CI-022 - Validação de PDFs e notas fiscais
 builder.Services.AddScoped<PdfValidationService>();
 builder.Services.AddScoped<NotaFiscalValidationService>();

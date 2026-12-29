@@ -15,6 +15,11 @@ namespace FinanceiroApi.Data
 
         public DbSet<EstoqueMovimentacao> EstoqueMovimentacoes { get; set; }
 
+        // CI-024 - Equivalência de produtos
+        public DbSet<EquivalenciaProduto> EquivalenciasProdutos { get; set; }
+
+        // CI-024 - Histórico de decisões de equivalência
+        public DbSet<EquivalenciaProdutoHistorico>EquivalenciasProdutosHistorico { get; set; }
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             base.OnModelCreating(modelBuilder);
@@ -32,7 +37,128 @@ namespace FinanceiroApi.Data
                       .HasForeignKey(l => l.CategoriaId)
                       .IsRequired(false)
                       .OnDelete(DeleteBehavior.Restrict);
+
+
             });
+
+
+            // ============================================================
+            // CI-024.06.03.06 - Histórico de decisões de equivalência
+            // ============================================================
+
+            modelBuilder.Entity<EquivalenciaProdutoHistorico>(entity =>
+            {
+                entity.ToTable("EquivalenciasProdutosHistorico");
+
+                entity.HasKey(e => e.Id);
+
+                entity.Property(e => e.UsuarioId)
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.ChavePar)
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.RevisorId)
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.Acao)
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.StatusAnterior)
+                    .HasMaxLength(20)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.StatusNovo)
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.MotivoDecisao)
+                    .HasMaxLength(500);
+
+                entity.Property(e => e.Referencia)
+                    .HasMaxLength(500);
+
+                entity.Property(e => e.IdentificadorA)
+                    .IsRequired()
+                    .HasMaxLength(115)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.DescricaoA)
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.IdentificadorB)
+                    .IsRequired()
+                    .HasMaxLength(115)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.DescricaoB)
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.Metodo)
+                    .HasMaxLength(32);
+
+                entity.Property(e => e.VersaoMotor)
+                    .HasMaxLength(32);
+
+                entity.Property(e => e.VersaoPolitica)
+                    .IsRequired()
+                    .HasMaxLength(32);
+
+                entity.Property(e => e.DataEventoUtc)
+                    .HasPrecision(6);
+
+                // Relacionamento com isolamento por usuário.
+                entity.HasOne(e => e.EquivalenciaProduto)
+                    .WithMany()
+                    .HasForeignKey(e => new
+                    {
+                        e.EquivalenciaProdutoId,
+                        e.UsuarioId
+                    })
+                    .HasPrincipalKey(e => new
+                    {
+                        e.Id,
+                        e.UsuarioId
+                    })
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                // Impede mais de um evento para a mesma versão.
+                entity.HasIndex(e => new
+                {
+                    e.EquivalenciaProdutoId,
+                    e.VersaoEquivalencia
+                })
+                .IsUnique();
+
+                // Otimiza consultas de auditoria por usuário e data.
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.DataEventoUtc
+                });
+
+                // Consulta do histórico pelo par comercial.
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.ChavePar
+                });
+            });
+
+
 
             // 2. Configuração de Lancamento
             modelBuilder.Entity<Lancamento>(entity =>
@@ -114,6 +240,129 @@ namespace FinanceiroApi.Data
                 });
 
             });
+
+
+            // ============================================================
+            // CI-024.06.03 - Equivalência de produtos
+            // ============================================================
+
+            modelBuilder.Entity<EquivalenciaProduto>(entity =>
+            {
+                entity.ToTable("EquivalenciasProdutos");
+
+                entity.HasKey(e => e.Id);
+
+                // Chave alternativa da equivalência.
+                entity.HasAlternateKey(e => new
+                {
+                    e.Id,
+                    e.UsuarioId
+                });
+
+                // Identificação e isolamento por usuário
+                entity.Property(e => e.UsuarioId)
+                    .IsRequired()
+                    .HasMaxLength(128)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                // Chave determinística do par de produtos
+                entity.Property(e => e.ChavePar)
+                    .IsRequired()
+                    .HasMaxLength(64)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                // Identidade comercial do produto A
+                entity.Property(e => e.IdentificadorA)
+                    .IsRequired()
+                    .HasMaxLength(115)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.DescricaoA)
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                // Identidade comercial do produto B
+                entity.Property(e => e.IdentificadorB)
+                    .IsRequired()
+                    .HasMaxLength(115)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.DescricaoB)
+                    .IsRequired()
+                    .HasMaxLength(255)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                // Controle do estado da equivalência
+                entity.Property(e => e.Status)
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                // Rastreabilidade da decisão
+                entity.Property(e => e.RevisorId)
+                    .HasMaxLength(128)
+                    .UseCollation("utf8mb4_0900_bin");
+
+                entity.Property(e => e.Referencia)
+                    .HasMaxLength(500);
+
+                entity.Property(e => e.Metodo)
+                    .HasMaxLength(32);
+
+                entity.Property(e => e.VersaoMotor)
+                    .HasMaxLength(32);
+
+                entity.Property(e => e.MotivoDecisao)
+                    .HasMaxLength(500);
+
+                // Precisão temporal
+                entity.Property(e => e.CriadoEmUtc)
+                    .HasPrecision(6);
+
+                entity.Property(e => e.AtualizadoEmUtc)
+                    .HasPrecision(6);
+
+                entity.Property(e => e.DataDecisaoUtc)
+                    .HasPrecision(6);
+
+                entity.Property(e => e.DataConfirmacaoUtc)
+                    .HasPrecision(6);
+
+                // Controle de concorrência otimista
+                entity.Property(e => e.Versao)
+                    .IsConcurrencyToken();
+
+                // Impede equivalências duplicadas para o mesmo usuário
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.ChavePar
+                })
+                .IsUnique();
+
+                // Consulta de equivalências por status
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.Status
+                });
+
+                // Consulta pelo identificador comercial A
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.IdentificadorA
+                });
+
+                // Consulta pelo identificador comercial B
+                entity.HasIndex(e => new
+                {
+                    e.UsuarioId,
+                    e.IdentificadorB
+                });
+            });
+
 
 
             // 4. Configuração de EstoqueMovimentacao
