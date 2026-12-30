@@ -24,13 +24,18 @@ namespace FinanceiroApi.Services
         private readonly AutorizacaoEquivalenciaService
             _autorizacao;
 
+        private readonly IMotorEquivalenciaService
+            _motor;
+
         public PersistenciaEquivalenciaService(
             AppDbContext context,
-            AutorizacaoEquivalenciaService autorizacao
+            AutorizacaoEquivalenciaService autorizacao,
+            IMotorEquivalenciaService motor
         )
         {
             _context = context;
             _autorizacao = autorizacao;
+            _motor = motor;
         }
 
         public sealed record ResultadoPersistencia(
@@ -389,16 +394,51 @@ namespace FinanceiroApi.Services
             // essa validação.
             // ========================================================
 
+            // ========================================================
+            // 5. Confirmacao mediante validacao do motor
+            // ========================================================
+
             if (transicao.ExigeValidacaoMotor)
             {
-                return Falha(
-                    "revisao",
-                    "validacao_motor_pendente"
+                return await ConfirmarComMotorAsync(
+                    principal,
+                    usuarioId,
+                    equivalencia,
+                    versaoEsperada,
+                    transicao.MotivoDecisao,
+                    cancellationToken
                 );
             }
 
+            return await PersistirDecisaoAsync(
+                equivalencia,
+                usuarioId,
+                acao,
+                transicao.NovoStatus,
+                transicao.MotivoDecisao,
+                null,
+                cancellationToken
+            );
+
+        }
+
+        // ============================================================
+        // CI-024.06.04 - Persistencia compartilhada das decisoes
+        // ============================================================
+
+        private async Task<ResultadoPersistencia>
+            PersistirDecisaoAsync(
+                EquivalenciaProduto equivalencia,
+                string usuarioId,
+                string acao,
+                string novoStatus,
+                string? motivoDecisao,
+                string? versaoMotor,
+                CancellationToken cancellationToken
+            )
+        {
             // ========================================================
-            // 6. Atualização da equivalência
+            // 1. Atualizacao da equivalencia
             // ========================================================
 
             DateTime agora = DateTime.UtcNow;
@@ -407,12 +447,11 @@ namespace FinanceiroApi.Services
 
             long novaVersao = equivalencia.Versao + 1;
 
-            equivalencia.Status = transicao.NovoStatus;
+            equivalencia.Status = novoStatus;
 
             equivalencia.RevisorId = usuarioId;
 
-            equivalencia.MotivoDecisao =
-                transicao.MotivoDecisao;
+            equivalencia.MotivoDecisao = motivoDecisao;
 
             equivalencia.Metodo = "revisao_manual";
 
@@ -425,14 +464,18 @@ namespace FinanceiroApi.Services
 
             equivalencia.Versao = novaVersao;
 
-            // Nenhuma decisão não confirmatória mantém uma
-            // autorização anterior ativa.
-            equivalencia.DataConfirmacaoUtc = null;
+            // Preenche os dados de confirmacao somente quando
+            // existe uma versao validada do motor.
 
-            equivalencia.VersaoMotor = null;
+            equivalencia.DataConfirmacaoUtc =
+                versaoMotor is not null
+                    ? agora
+                    : null;
+
+            equivalencia.VersaoMotor = versaoMotor;
 
             // ========================================================
-            // 7. Registro do evento de auditoria
+            // 2. Registro do evento de auditoria
             // ========================================================
 
             var evento = CriarEvento(
@@ -440,7 +483,7 @@ namespace FinanceiroApi.Services
                 usuarioId,
                 acao,
                 statusAnterior,
-                transicao.MotivoDecisao,
+                motivoDecisao,
                 agora
             );
 
@@ -449,7 +492,7 @@ namespace FinanceiroApi.Services
             );
 
             // ========================================================
-            // 8. Persistência com concorrência otimista
+            // 3. Persistencia e controle de concorrencia
             // ========================================================
 
             try
@@ -458,6 +501,7 @@ namespace FinanceiroApi.Services
                     cancellationToken
                 );
             }
+
             catch (DbUpdateConcurrencyException)
             {
                 _context.ChangeTracker.Clear();
@@ -467,6 +511,7 @@ namespace FinanceiroApi.Services
                     "alteracao_concorrente"
                 );
             }
+
             catch (DbUpdateException ex)
                 when (
                     ex.InnerException is MySqlException mysql
@@ -480,14 +525,16 @@ namespace FinanceiroApi.Services
                     "evento_de_auditoria_duplicado"
                 );
             }
+
             catch
             {
                 _context.ChangeTracker.Clear();
+
                 throw;
             }
 
             // ========================================================
-            // 9. Retorno da decisão registrada
+            // 4. Retorno da decisao registrada
             // ========================================================
 
             return new ResultadoPersistencia(
@@ -591,5 +638,342 @@ namespace FinanceiroApi.Services
                 null
             );
         }
+
+        // ============================================================
+        // CI-024.06.04 - Revalidacao das evidencias originais
+        // ============================================================
+
+        private async Task<
+            IdentidadeEquivalenciaService.ResultadoValidacao?>
+            ObterEvidenciaAtualAsync(
+                ClaimsPrincipal? principal,
+                EquivalenciaProduto equivalencia,
+                CancellationToken cancellationToken
+            )
+        {
+            var autorizacao =
+                await _autorizacao.AutorizarParAsync(
+                    principal,
+                    equivalencia.ItemLancamentoIdA,
+                    equivalencia.ItemLancamentoIdB,
+                    cancellationToken
+                );
+
+            if (!autorizacao.PodeAvaliarMotor
+                || !string.Equals(
+                    autorizacao.UsuarioId,
+                    equivalencia.UsuarioId,
+                    StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var identidade = autorizacao.Identidade;
+
+            if (identidade is null
+                || !identidade.Valido
+                || identidade.ProdutoA is null
+                || identidade.ProdutoB is null)
+            {
+                return null;
+            }
+
+            var produtoA = identidade.ProdutoA;
+            var produtoB = identidade.ProdutoB;
+
+            if (identidade.ChavePar != equivalencia.ChavePar
+                || produtoA.ItemLancamentoId
+                    != equivalencia.ItemLancamentoIdA
+                || produtoB.ItemLancamentoId
+                    != equivalencia.ItemLancamentoIdB
+                || produtoA.IdentificadorProduto
+                    != equivalencia.IdentificadorA
+                || produtoB.IdentificadorProduto
+                    != equivalencia.IdentificadorB
+                || produtoA.Descricao
+                    != equivalencia.DescricaoA
+                || produtoB.Descricao
+                    != equivalencia.DescricaoB)
+            {
+                return null;
+            }
+
+            return identidade;
+        }
+
+        // ============================================================
+        // CI-024.06.04 - Confirmacao integrada com o motor Python
+        // ============================================================
+
+        private async Task<ResultadoPersistencia>
+            ConfirmarComMotorAsync(
+                ClaimsPrincipal? principal,
+                string usuarioId,
+                EquivalenciaProduto equivalencia,
+                long versaoEsperada,
+                string? motivoDecisao,
+                CancellationToken cancellationToken
+            )
+        {
+            if (_context.Database.IsRelational()
+                && _context.Database.CurrentTransaction is not null)
+            {
+                return Falha(
+                    "conflito",
+                    "transacao_externa_ativa"
+                );
+            }
+
+            // ========================================================
+            // 1. Valida as evidencias antes de consultar o Python
+            // ========================================================
+
+            var evidenciaAntes =
+                await ObterEvidenciaAtualAsync(
+                    principal,
+                    equivalencia,
+                    cancellationToken
+                );
+
+            if (evidenciaAntes?.ProdutoA is null
+                || evidenciaAntes.ProdutoB is null)
+            {
+                return Falha(
+                    "revisao",
+                    "evidencia_alterada_ou_indisponivel"
+                );
+            }
+
+            // ========================================================
+            // 2. Consulta o motor fora da transacao
+            // ========================================================
+
+            var resultadoMotor =
+                await _motor.AvaliarAsync(
+                    evidenciaAntes.ProdutoA.Descricao,
+                    evidenciaAntes.ProdutoB.Descricao,
+                    cancellationToken
+                );
+
+            if (!resultadoMotor.PodeConfirmar)
+            {
+                return Falha(
+                    "revisao",
+                    resultadoMotor.Motivo
+                        ?? "motor_validacao_rejeitada"
+                );
+            }
+
+            if (resultadoMotor.VersaoMotor
+                != MotorEquivalenciaService.VersaoMotorSuportada)
+            {
+                return Falha(
+                    "revisao",
+                    "motor_versao_incompativel"
+                );
+            }
+
+            long equivalenciaId = equivalencia.Id;
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (_context.ChangeTracker.HasChanges())
+            {
+                return Falha(
+                    "conflito",
+                    "contexto_com_alteracoes_pendentes"
+                );
+            }
+
+            // ========================================================
+            // 3. Utiliza a estrategia de execucao do EF Core
+            // ========================================================
+
+            var estrategia =
+                _context.Database.CreateExecutionStrategy();
+
+            try
+            {
+                return await estrategia.ExecuteAsync(
+                    async token =>
+                    {
+                        try
+                        {
+                            // ========================================
+                            // 4. Inicia transacao para banco relacional
+                            // ========================================
+
+                            await using var transacao =
+                                _context.Database.IsRelational()
+                                    ? await _context.Database
+                                        .BeginTransactionAsync(
+                                            System.Data.IsolationLevel
+                                                .Serializable,
+                                            token
+                                        )
+                                    : null;
+
+                            // ========================================
+                            // 5. Recupera o estado atual
+                            // ========================================
+
+                            var atual =
+                                await _context.EquivalenciasProdutos
+                                    .AsTracking()
+                                    .SingleOrDefaultAsync(
+                                        e => e.Id == equivalenciaId
+                                            && e.UsuarioId == usuarioId,
+                                        token
+                                    );
+
+                            if (atual is null)
+                            {
+                                return Falha(
+                                    "nao_encontrado",
+                                    "equivalencia_nao_encontrada"
+                                );
+                            }
+
+                            var entrada = _context.Entry(atual);
+
+                            await entrada.ReloadAsync(token);
+
+                            if (entrada.State == EntityState.Detached
+                                || !string.Equals(
+                                    atual.UsuarioId,
+                                    usuarioId,
+                                    StringComparison.Ordinal))
+                            {
+                                return Falha(
+                                    "nao_encontrado",
+                                    "equivalencia_nao_encontrada"
+                                );
+                            }
+
+                            // ========================================
+                            // 6. Revalida a versao e o estado
+                            // ========================================
+
+                            if (atual.Versao != versaoEsperada
+                                || atual.Status
+                                    != EquivalenciaProduto.StatusPendente)
+                            {
+                                return new ResultadoPersistencia(
+                                    false,
+                                    "conflito",
+                                    "versao_desatualizada",
+                                    atual.Id,
+                                    atual.Status,
+                                    atual.Versao
+                                );
+                            }
+
+                            // ========================================
+                            // 7. Revalida as evidencias na transacao
+                            // ========================================
+
+                            var evidenciaDepois =
+                                await ObterEvidenciaAtualAsync(
+                                    principal,
+                                    atual,
+                                    token
+                                );
+
+                            if (evidenciaDepois is null
+                                || !Equals(
+                                    evidenciaAntes,
+                                    evidenciaDepois
+                                ))
+                            {
+                                return Falha(
+                                    "revisao",
+                                    "evidencia_alterada_ou_indisponivel"
+                                );
+                            }
+
+                            // ========================================
+                            // 8. Persiste confirmacao e auditoria
+                            // ========================================
+
+                            var resultado =
+                                await PersistirDecisaoAsync(
+                                    atual,
+                                    usuarioId,
+                                    "confirmar",
+                                    EquivalenciaProduto.StatusConfirmada,
+                                    motivoDecisao,
+                                    resultadoMotor.VersaoMotor,
+                                    token
+                                );
+
+                            if (!resultado.Sucesso)
+                            {
+                                return resultado;
+                            }
+
+                            // ========================================
+                            // 9. Confirma a transacao
+                            // ========================================
+
+                            if (transacao is not null)
+                            {
+                                await transacao.CommitAsync(token);
+                            }
+
+                            return resultado;
+                        }
+                        catch
+                        {
+                            // Descarta estado rastreado em caso de falha.
+                            // Permite que uma nova tentativa consulte
+                            // novamente os dados atuais.
+
+                            _context.ChangeTracker.Clear();
+
+                            throw;
+                        }
+                    },
+                    cancellationToken
+                );
+            }
+
+            catch (Exception ex)
+                when (EhConflitoTransacionalMySql(ex))
+            {
+                _context.ChangeTracker.Clear();
+
+                return Falha(
+                    "conflito",
+                    "alteracao_concorrente"
+                );
+            }
+        }
+
+
+        // ============================================================
+        // Identificacao de concorrencia transacional MySQL
+        // ============================================================
+
+        private static bool EhConflitoTransacionalMySql(
+            Exception exception
+        )
+        {
+            Exception? atual = exception;
+
+            while (atual is not null)
+            {
+                if (atual is MySqlException mysql
+                    && mysql.Number is 1205 or 1213)
+                {
+                    return true;
+                }
+
+                atual = atual.InnerException;
+            }
+
+            return false;
+        }
     }
+
+
 }

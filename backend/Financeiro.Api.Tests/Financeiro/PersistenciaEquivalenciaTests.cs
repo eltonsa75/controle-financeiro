@@ -13,7 +13,7 @@ using FinanceiroApi.Services;
 
 namespace Financeiro.Api.Tests.Financeiro
 {
-    public class PersistenciaEquivalenciaTests
+    public partial class PersistenciaEquivalenciaTests
     {
         private const string UsuarioA = "usuario-teste-01";
         private const string UsuarioB = "usuario-teste-02";
@@ -91,9 +91,11 @@ namespace Financeiro.Api.Tests.Financeiro
         }
 
         private static async Task<AppDbContext>
-            CriarContextoAsync()
+            CriarContextoAsync(
+                DbContextOptions<AppDbContext>? options = null
+            )
         {
-            var options =
+            options ??=
                 new DbContextOptionsBuilder<AppDbContext>()
                     .UseInMemoryDatabase(
                         Guid.NewGuid().ToString()
@@ -124,11 +126,17 @@ namespace Financeiro.Api.Tests.Financeiro
         }
 
         private static PersistenciaEquivalenciaService
-            CriarServico(AppDbContext context)
+      CriarServico(
+          AppDbContext context,
+          IMotorEquivalenciaService? motor = null
+      )
         {
             return new PersistenciaEquivalenciaService(
                 context,
-                new AutorizacaoEquivalenciaService(context)
+                new AutorizacaoEquivalenciaService(context),
+                motor
+                    ?? new global::Financeiro.Api.Tests.Infrastructure
+                        .MotorEquivalenciaSimulado()
             );
         }
 
@@ -659,7 +667,7 @@ namespace Financeiro.Api.Tests.Financeiro
             Assert.Equal("revisao", resultado.Status);
 
             Assert.Equal(
-                "validacao_motor_pendente",
+               "motor_indisponivel",
                 resultado.Motivo
             );
 

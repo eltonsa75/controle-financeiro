@@ -25,7 +25,13 @@ from identificador import (
     validar_cnpj
 )
 
+# CI-024.06.04 - API de equivalencia de produtos
+from api_equivalencia import router as router_equivalencia
+
 app = FastAPI(title="Motor de Extração de Notas Fiscais - Local")
+
+# CI-024.06.04 - Registro da API de equivalencia
+app.include_router(router_equivalencia)
 
 
 # 🎯 DEFINIÇÃO DO FUSO HORÁRIO LOCAL

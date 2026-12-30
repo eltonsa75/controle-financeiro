@@ -34,7 +34,7 @@ namespace Financeiro.Api.Tests.Financeiro
         }
     }
 
-    public class PersistenciaEquivalenciaMySqlTests
+    public partial class PersistenciaEquivalenciaMySqlTests
     {
         private const string BancoHomologacao =
             "comprasintelig_ci024_hml";
@@ -100,11 +100,13 @@ namespace Financeiro.Api.Tests.Financeiro
         }
 
         private static PersistenciaEquivalenciaService
-            CriarServico(AppDbContext context)
+         CriarServico(AppDbContext context)
         {
             return new PersistenciaEquivalenciaService(
                 context,
-                new AutorizacaoEquivalenciaService(context)
+                new AutorizacaoEquivalenciaService(context),
+                new global::Financeiro.Api.Tests.Infrastructure
+                    .MotorEquivalenciaSimulado()
             );
         }
 

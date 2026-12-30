@@ -7,6 +7,8 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Net.Http;
+
 
 Environment.SetEnvironmentVariable("TZ", "America/Sao_Paulo");
 
@@ -168,6 +170,55 @@ builder.Services.AddSwaggerGen(options =>
         }
     });
 });
+
+// ============================================================
+// CI-024.06.04 - Cliente HTTP do motor de equivalencia
+// ============================================================
+
+builder.Services
+    .AddHttpClient<
+        IMotorEquivalenciaService,
+        MotorEquivalenciaService>(
+        (services, client) =>
+        {
+            var configuration =
+                services.GetRequiredService<IConfiguration>();
+
+            var pythonUrl =
+                configuration["PythonServiceUrl"];
+
+            if (!Uri.TryCreate(
+                    pythonUrl,
+                    UriKind.Absolute,
+                    out var uri)
+                || (uri.Scheme != Uri.UriSchemeHttp
+                    && uri.Scheme != Uri.UriSchemeHttps)
+                || !string.IsNullOrEmpty(uri.UserInfo)
+                || !string.IsNullOrEmpty(uri.Query)
+                || !string.IsNullOrEmpty(uri.Fragment))
+            {
+                throw new InvalidOperationException(
+                    "PythonServiceUrl invalida ou nao configurada."
+                );
+            }
+
+            client.BaseAddress = new Uri(
+                uri.AbsoluteUri.TrimEnd('/') + "/"
+            );
+
+            client.Timeout = TimeSpan.FromSeconds(5);
+
+            client.MaxResponseContentBufferSize =
+                64 * 1024;
+        }
+    )
+    .ConfigurePrimaryHttpMessageHandler(
+        () => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false
+        }
+    );
 
 var app = builder.Build();
 
