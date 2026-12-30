@@ -200,6 +200,77 @@ namespace FinanceiroApi.Services
             );
         }
 
+
+        // ============================================================
+        // CI-024.06.05.05 - Revalidacao compartilhada de evidencias
+        // ============================================================
+
+        internal async Task<
+            IdentidadeEquivalenciaService.ResultadoValidacao?>
+            RevalidarEvidenciaAsync(
+                ClaimsPrincipal? principal,
+                EquivalenciaProduto equivalencia,
+                CancellationToken cancellationToken = default
+            )
+        {
+            var autorizacao =
+                await AutorizarParAsync(
+                    principal,
+                    equivalencia.ItemLancamentoIdA,
+                    equivalencia.ItemLancamentoIdB,
+                    cancellationToken
+                );
+
+            if (!autorizacao.PodeAvaliarMotor
+                || !string.Equals(
+                    autorizacao.UsuarioId,
+                    equivalencia.UsuarioId,
+                    StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            var identidade = autorizacao.Identidade;
+
+            if (identidade is null
+                || !identidade.Valido
+                || identidade.ProdutoA is null
+                || identidade.ProdutoB is null)
+            {
+                return null;
+            }
+
+            var produtoA = identidade.ProdutoA;
+
+            var produtoB = identidade.ProdutoB;
+
+            if (identidade.ChavePar != equivalencia.ChavePar
+
+                || produtoA.ItemLancamentoId
+                    != equivalencia.ItemLancamentoIdA
+
+                || produtoB.ItemLancamentoId
+                    != equivalencia.ItemLancamentoIdB
+
+                || produtoA.IdentificadorProduto
+                    != equivalencia.IdentificadorA
+
+                || produtoB.IdentificadorProduto
+                    != equivalencia.IdentificadorB
+
+                || produtoA.Descricao
+                    != equivalencia.DescricaoA
+
+                || produtoB.Descricao
+                    != equivalencia.DescricaoB)
+            {
+                return null;
+            }
+
+            return identidade;
+        }
+
+
         // ====================================================
         // 6. Defesa adicional de titularidade
         // ====================================================

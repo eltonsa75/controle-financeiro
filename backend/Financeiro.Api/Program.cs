@@ -133,6 +133,12 @@ builder.Services.AddScoped<FinanceiroApi.Services.AutorizacaoEquivalenciaService
 // CI-024 - Persistência e auditoria de equivalências
 builder.Services.AddScoped<FinanceiroApi.Services.PersistenciaEquivalenciaService>();
 
+// CI-024.06.05 - Consulta de historico de precos
+builder.Services.AddScoped<HistoricoPrecosService>();
+
+// CI-024.06.05 - Consulta de equivalencias confirmadas
+builder.Services.AddScoped<ConsultaEquivalenciasHistoricoService>();
+
 // CI-022 - Validação de PDFs e notas fiscais
 builder.Services.AddScoped<PdfValidationService>();
 builder.Services.AddScoped<NotaFiscalValidationService>();

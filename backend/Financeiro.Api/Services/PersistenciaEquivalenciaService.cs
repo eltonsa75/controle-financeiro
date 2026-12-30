@@ -639,11 +639,13 @@ namespace FinanceiroApi.Services
             );
         }
 
+
         // ============================================================
         // CI-024.06.04 - Revalidacao das evidencias originais
+        // CI-024.06.05 - Reutiliza a validacao compartilhada
         // ============================================================
 
-        private async Task<
+        private Task<
             IdentidadeEquivalenciaService.ResultadoValidacao?>
             ObterEvidenciaAtualAsync(
                 ClaimsPrincipal? principal,
@@ -651,55 +653,13 @@ namespace FinanceiroApi.Services
                 CancellationToken cancellationToken
             )
         {
-            var autorizacao =
-                await _autorizacao.AutorizarParAsync(
-                    principal,
-                    equivalencia.ItemLancamentoIdA,
-                    equivalencia.ItemLancamentoIdB,
-                    cancellationToken
-                );
-
-            if (!autorizacao.PodeAvaliarMotor
-                || !string.Equals(
-                    autorizacao.UsuarioId,
-                    equivalencia.UsuarioId,
-                    StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            var identidade = autorizacao.Identidade;
-
-            if (identidade is null
-                || !identidade.Valido
-                || identidade.ProdutoA is null
-                || identidade.ProdutoB is null)
-            {
-                return null;
-            }
-
-            var produtoA = identidade.ProdutoA;
-            var produtoB = identidade.ProdutoB;
-
-            if (identidade.ChavePar != equivalencia.ChavePar
-                || produtoA.ItemLancamentoId
-                    != equivalencia.ItemLancamentoIdA
-                || produtoB.ItemLancamentoId
-                    != equivalencia.ItemLancamentoIdB
-                || produtoA.IdentificadorProduto
-                    != equivalencia.IdentificadorA
-                || produtoB.IdentificadorProduto
-                    != equivalencia.IdentificadorB
-                || produtoA.Descricao
-                    != equivalencia.DescricaoA
-                || produtoB.Descricao
-                    != equivalencia.DescricaoB)
-            {
-                return null;
-            }
-
-            return identidade;
+            return _autorizacao.RevalidarEvidenciaAsync(
+                principal,
+                equivalencia,
+                cancellationToken
+            );
         }
+
 
         // ============================================================
         // CI-024.06.04 - Confirmacao integrada com o motor Python
