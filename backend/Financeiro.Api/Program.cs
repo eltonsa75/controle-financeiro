@@ -139,6 +139,9 @@ builder.Services.AddScoped<HistoricoPrecosService>();
 // CI-024.06.05 - Consulta de equivalencias confirmadas
 builder.Services.AddScoped<ConsultaEquivalenciasHistoricoService>();
 
+// CI-024.06.06.05 - Orquestracao da comparacao de precos
+builder.Services.AddScoped<ComparacaoPrecosService>();
+
 // CI-022 - Validação de PDFs e notas fiscais
 builder.Services.AddScoped<PdfValidationService>();
 builder.Services.AddScoped<NotaFiscalValidationService>();
@@ -217,6 +220,9 @@ builder.Services
             client.MaxResponseContentBufferSize =
                 64 * 1024;
         }
+
+
+
     )
     .ConfigurePrimaryHttpMessageHandler(
         () => new HttpClientHandler
@@ -224,6 +230,61 @@ builder.Services
             AllowAutoRedirect = false,
             UseCookies = false
         }
+    );
+
+// ========================================================
+// CI-024.06.06 - Motor interno de comparação de preços
+// ========================================================
+
+builder.Services
+    .AddHttpClient<
+        IMotorComparacaoPrecosService,
+        MotorComparacaoPrecosService
+    >((services, client) =>
+    {
+        var configuration =
+            services.GetRequiredService<IConfiguration>();
+
+        var pythonUrl =
+            configuration["PythonServiceUrl"];
+
+        if (
+            Uri.TryCreate(
+                pythonUrl,
+                UriKind.Absolute,
+                out var uri
+            )
+            && (
+                uri.Scheme == Uri.UriSchemeHttp
+                || uri.Scheme == Uri.UriSchemeHttps
+            )
+            && string.IsNullOrEmpty(uri.UserInfo)
+            && string.IsNullOrEmpty(uri.Query)
+            && string.IsNullOrEmpty(uri.Fragment)
+        )
+        {
+            client.BaseAddress = new Uri(
+                uri.AbsoluteUri.TrimEnd('/') + "/"
+            );
+        }
+
+        client.Timeout = TimeSpan.FromSeconds(10);
+
+        client.MaxResponseContentBufferSize =
+            256 * 1024;
+    })
+    .ConfigurePrimaryHttpMessageHandler(
+        () => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+
+            UseCookies = false,
+
+            UseProxy = false
+        }
+    )
+    .RedactLoggedHeaders(
+        new[] { "X-Internal-Token" }
     );
 
 var app = builder.Build();

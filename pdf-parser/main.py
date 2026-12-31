@@ -28,10 +28,16 @@ from identificador import (
 # CI-024.06.04 - API de equivalencia de produtos
 from api_equivalencia import router as router_equivalencia
 
+# CI-024 - API interna de comparação de preços
+from api_comparacao_precos import router as comparacao_precos_router
+
 app = FastAPI(title="Motor de Extração de Notas Fiscais - Local")
 
 # CI-024.06.04 - Registro da API de equivalencia
 app.include_router(router_equivalencia)
+
+# CI-024 - Comparação de preços
+app.include_router(comparacao_precos_router)
 
 
 # 🎯 DEFINIÇÃO DO FUSO HORÁRIO LOCAL
