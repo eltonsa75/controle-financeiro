@@ -36,6 +36,10 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
 
+      # CI-024 - Comunicacao interna com Python
+      PythonServiceUrl: "http://pdf-parser:8081"
+      CI024_COMPARACAO_INTERNAL_TOKEN: "${CI024_COMPARACAO_INTERNAL_TOKEN:-}"
+
       # CI-030 - Redis
       Redis__ConnectionString: "redis:6379"
 
@@ -78,6 +82,10 @@ services:
     command: uvicorn main:app --host 0.0.0.0 --port 8081
     environment:
       PYTHONUNBUFFERED: "1"
+
+      # CI-024 - Token interno de comparacao de precos
+      CI024_COMPARACAO_INTERNAL_TOKEN: "${CI024_COMPARACAO_INTERNAL_TOKEN:-}"
+
     ports:
       - "127.0.0.1:8081:8081"
     networks:
