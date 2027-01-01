@@ -330,10 +330,11 @@ namespace Financeiro.Api.Tests.Financeiro
         }
 
         private static async Task<AmbienteApiTeste>
-            CriarAmbienteApiAsync(
-                bool confirmarEquivalencia = true,
-                bool motorIndisponivel = false
-            )
+    CriarAmbienteApiAsync(
+        bool confirmarEquivalencia = true,
+        bool motorIndisponivel = false,
+        string? motivoMotorEquivalencia = null
+    )
         {
             var builder =
                 WebApplication.CreateBuilder(
@@ -408,6 +409,26 @@ namespace Financeiro.Api.Tests.Financeiro
 
             builder.Services
                 .AddScoped<AutorizacaoEquivalenciaService>();
+
+            // CI-024 - Motor de equivalencia simulado
+            // exclusivamente para os testes HTTP.
+
+            builder.Services
+     .AddSingleton<IMotorEquivalenciaService>(
+         new global::Financeiro.Api.Tests.Infrastructure
+             .MotorEquivalenciaSimulado(
+                 (_, _, _) => Task.FromResult(
+                     new ResultadoMotorEquivalencia(
+                         motivoMotorEquivalencia is null,
+                         motivoMotorEquivalencia,
+                         "1.0.0"
+                     )
+                 )
+             )
+     );
+
+            builder.Services
+                .AddScoped<PersistenciaEquivalenciaService>();
 
             builder.Services
                 .AddScoped<HistoricoPrecosService>();
