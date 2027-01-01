@@ -1,5 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import {
+  criarProvedoresTeste
+} from '../../testing/provedores-teste';
+
 import { NewPasswordComponent } from './new-password.component';
 
 describe('NewPasswordComponent', () => {
@@ -8,7 +12,8 @@ describe('NewPasswordComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [NewPasswordComponent]
+      imports: [NewPasswordComponent],
+      providers: criarProvedoresTeste()
     })
     .compileComponents();
 

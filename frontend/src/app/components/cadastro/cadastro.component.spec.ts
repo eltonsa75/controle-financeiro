@@ -1,5 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
+import {
+  criarProvedoresTeste
+} from '../../testing/provedores-teste';
+
 import { CadastroComponent } from './cadastro.component';
 
 describe('CadastroComponent', () => {
@@ -8,9 +12,10 @@ describe('CadastroComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [CadastroComponent]
-    })
-    .compileComponents();
+  imports: [CadastroComponent],
+  providers: criarProvedoresTeste()
+})
+.compileComponents();
 
     fixture = TestBed.createComponent(CadastroComponent);
     component = fixture.componentInstance;
