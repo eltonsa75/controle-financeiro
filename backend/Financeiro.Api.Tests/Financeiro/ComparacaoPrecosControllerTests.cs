@@ -41,6 +41,11 @@ namespace Financeiro.Api.Tests.Financeiro
 
         private const string ChaveJwtTeste =
             "chave-ficticia-ci024-testes-automatizados-2026";
+       
+
+        // CI-024 - Raiz compartilhada dos bancos de testes.
+        private static readonly InMemoryDatabaseRoot RaizBancoApiTeste =
+            new InMemoryDatabaseRoot();
 
         // ====================================================
         // 1. Emissao de JWT exclusivo para testes
@@ -344,17 +349,13 @@ namespace Financeiro.Api.Tests.Financeiro
 
             builder.Logging.ClearProviders();
 
-            string banco =
-                Guid.NewGuid().ToString();
-
-            var raizBanco =
-                new InMemoryDatabaseRoot();
+            string banco = Guid.NewGuid().ToString();
 
             builder.Services.AddDbContext<AppDbContext>(
                 options =>
                     options.UseInMemoryDatabase(
                         banco,
-                        raizBanco
+                        RaizBancoApiTeste
                     )
             );
 
