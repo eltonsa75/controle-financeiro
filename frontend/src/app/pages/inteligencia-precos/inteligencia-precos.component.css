@@ -1,0 +1,320 @@
+
+:host {
+  display: block;
+}
+
+.inteligencia-precos {
+  --ipr-primaria: #6366f1;
+  --ipr-roxo: #7c3aed;
+  --ipr-texto: #253049;
+  --ipr-borda: #e2e8f0;
+  color: var(--ipr-texto);
+  padding: 20px;
+  min-width: 0;
+}
+
+.pagina-header {
+  margin-bottom: 20px;
+}
+
+.pagina-header h1 {
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+
+.pagina-header h1 i {
+  color: var(--ipr-roxo);
+}
+
+.pagina-header p,
+.orientacao {
+  color: #64748b;
+  font-size: .88rem;
+}
+
+.abas {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.abas button {
+  border: 1px solid var(--ipr-borda);
+  border-radius: 9px;
+  background: #fff;
+  color: #475569;
+  padding: 10px 16px;
+  font-weight: 600;
+}
+
+.abas button.ativa,
+.btn-principal {
+  border: 1px solid transparent;
+  background: linear-gradient(115deg, #4f46e5, #7c3aed);
+  color: #fff;
+}
+
+.btn-principal:hover {
+  background: #4338ca;
+  color: #fff;
+}
+
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.painel {
+  background: #fff;
+  border: 1px solid var(--ipr-borda);
+  border-radius: 12px;
+  padding: 18px;
+  margin-bottom: 16px;
+  box-shadow: 0 3px 12px rgb(15 23 42 / 4%);
+}
+
+.painel h2 {
+  font-size: 1.05rem;
+  font-weight: 700;
+  margin-bottom: 14px;
+}
+
+.filtros {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+label {
+  font-size: .82rem;
+  font-weight: 600;
+}
+
+label .form-control {
+  margin-top: 5px;
+  font-weight: 400;
+}
+
+.acoes,
+.titulo-linha,
+.paginacao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.titulo-linha {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.titulo-linha h2 {
+  margin: 0;
+}
+
+.titulo-linha span,
+.titulo-linha small {
+  font-size: .8rem;
+}
+
+.paginacao {
+  justify-content: center;
+  padding-top: 12px;
+  font-size: .85rem;
+}
+
+.tabela {
+  font-size: .82rem;
+  vertical-align: middle;
+}
+
+.tabela th {
+  color: #475569;
+  background: #f8fafc;
+  white-space: nowrap;
+}
+
+.tabela small,
+.par-produtos small,
+.item-selecionado small {
+  display: block;
+  color: #64748b;
+  overflow-wrap: anywhere;
+}
+
+.linha-selecionada td {
+  background: #eef2ff;
+}
+
+.item-selecionado {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ipr-borda);
+}
+
+.item-selecionado > div {
+  flex: 1;
+  min-width: 160px;
+}
+
+.selo,
+.posicao {
+  display: inline-block;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.selo-verde {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.selo-amarelo {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.selo-cinza,
+.posicao {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.posicao.primeiro {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.filtro-status {
+  max-width: 240px;
+}
+
+.equivalencia {
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 1px solid var(--ipr-borda);
+  border-radius: 10px;
+}
+
+.par-produtos {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  font-size: .87rem;
+}
+
+.par-produtos i {
+  color: var(--ipr-roxo);
+}
+
+.revisao {
+  border-color: #a5b4fc;
+}
+
+.resumo-economia {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.indicador {
+  border: 1px solid var(--ipr-borda);
+  border-radius: 12px;
+  background: #fff;
+  padding: 18px;
+}
+
+.indicador span,
+.indicador small {
+  display: block;
+  color: #64748b;
+  font-size: .82rem;
+}
+
+.indicador strong {
+  display: block;
+  font-size: 1.65rem;
+  margin: 8px 0;
+}
+
+.indicador.economia {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+}
+
+.indicador.economia strong {
+  color: #15803d;
+}
+
+.estado-vazio {
+  padding: 30px 12px;
+  text-align: center;
+  color: #64748b;
+}
+
+.estado-vazio i {
+  display: block;
+  font-size: 2rem;
+  margin-bottom: 12px;
+  color: #94a3b8;
+}
+
+.aviso-historico {
+  background: #eff6ff;
+  font-size: .85rem;
+  border-color: #bfdbfe;
+}
+
+.carregamento {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  color: #4f46e5;
+  background: #eef2ff;
+  border-radius: 8px;
+}
+
+@media (max-width: 992px) {
+  .filtros {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .inteligencia-precos {
+    padding: 10px;
+  }
+
+  .filtros,
+  .resumo-economia {
+    grid-template-columns: 1fr;
+  }
+
+  .abas button {
+    flex: 1;
+    font-size: .8rem;
+    padding: 9px;
+  }
+
+  .par-produtos {
+    grid-template-columns: 1fr;
+  }
+
+  .painel {
+    padding: 12px;
+  }
+}

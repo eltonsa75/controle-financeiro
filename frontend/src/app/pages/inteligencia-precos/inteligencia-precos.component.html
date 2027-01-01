@@ -1,0 +1,694 @@
+
+<section class="inteligencia-precos">
+
+  <header class="pagina-header">
+    <div>
+      <h1>
+        <i class="bi bi-graph-up-arrow"></i>
+        Inteligência de Preços
+      </h1>
+      <p>
+        Compare suas compras e descubra oportunidades
+        de economia com base nos preços históricos.
+      </p>
+    </div>
+  </header>
+
+  <!-- Navegação -->
+
+  <nav class="abas" aria-label="Inteligência de preços">
+
+    <button type="button"
+            [class.ativa]="aba === 'historico'"
+            [attr.aria-pressed]="aba === 'historico'"
+            [disabled]="carregando"
+            (click)="abrirAba('historico')">
+      <i class="bi bi-clock-history"></i>
+      Histórico
+    </button>
+
+    <button type="button"
+            [class.ativa]="aba === 'equivalencias'"
+            [attr.aria-pressed]="aba === 'equivalencias'"
+            [disabled]="carregando"
+            (click)="abrirAba('equivalencias')">
+      <i class="bi bi-arrow-left-right"></i>
+      Equivalências
+    </button>
+
+    <button type="button"
+            [class.ativa]="aba === 'comparacao'"
+            [attr.aria-pressed]="aba === 'comparacao'"
+            [disabled]="carregando"
+            (click)="abrirAba('comparacao')">
+      <i class="bi bi-bar-chart"></i>
+      Comparação
+    </button>
+
+  </nav>
+
+  <!-- Feedback -->
+
+  <div class="alert alert-danger"
+       role="alert"
+       *ngIf="erro">
+    {{ erro }}
+  </div>
+
+  <div class="alert alert-success"
+       role="status"
+       *ngIf="mensagem">
+    {{ mensagem }}
+  </div>
+
+  <div class="carregamento"
+       role="status"
+       *ngIf="carregando">
+    <span class="spinner-border spinner-border-sm"></span>
+    Processando solicitação...
+  </div>
+
+  <!-- ================================================ -->
+  <!-- 1. Histórico                                     -->
+  <!-- ================================================ -->
+
+  <ng-container *ngIf="aba === 'historico'">
+
+    <div class="painel">
+
+      <h2>Consultar histórico</h2>
+
+      <form class="filtros" (ngSubmit)="buscarHistorico()">
+
+        <label>
+          Data inicial
+          <input type="date"
+                 class="form-control"
+                 name="dataInicio"
+                 [(ngModel)]="dataInicio"
+                 [disabled]="carregando">
+        </label>
+
+        <label>
+          Data final (exclusiva)
+          <input type="date"
+                 class="form-control"
+                 name="dataFim"
+                 [(ngModel)]="dataFimExclusiva"
+                 [disabled]="carregando">
+        </label>
+
+        <label>
+          CNPJ do estabelecimento
+          <input type="text"
+                 class="form-control"
+                 name="cnpj"
+                 placeholder="14 números"
+                 maxlength="14"
+                 inputmode="numeric"
+                 [(ngModel)]="cnpjEmitente"
+                 [disabled]="carregando">
+        </label>
+
+        <label>
+          Identificador do produto
+          <input type="text"
+                 class="form-control"
+                 name="identificador"
+                 placeholder="Identificador exato"
+                 [(ngModel)]="identificadorProduto"
+                 [disabled]="carregando">
+        </label>
+
+        <div class="acoes">
+          <button type="submit"
+                  class="btn btn-principal"
+                  [disabled]="carregando">
+            <i class="bi bi-search"></i>
+            Consultar
+          </button>
+
+          <button type="button"
+                  class="btn btn-outline-secondary"
+                  [disabled]="carregando"
+                  (click)="limparFiltros()">
+            Limpar
+          </button>
+        </div>
+
+      </form>
+
+      <small class="text-muted">
+        A data final não é incluída na consulta.
+      </small>
+
+    </div>
+
+    <!-- Produtos selecionados -->
+
+    <div class="painel" *ngIf="selecionados.length">
+
+      <div class="titulo-linha">
+        <h2>
+          Selecionados
+          ({{ selecionados.length }}/{{ limiteSelecao }})
+        </h2>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="carregando"
+                (click)="limparSelecao()">
+          Limpar seleção
+        </button>
+      </div>
+
+      <div class="item-selecionado"
+           *ngFor="let item of selecionados">
+
+        <div>
+          <strong>{{ item.descricao || 'Sem descrição' }}</strong>
+          <small>{{ item.estabelecimento || item.cnpjEmitente }}</small>
+        </div>
+
+        <span>{{ formatarMoeda(item.precoUnitario) }}</span>
+
+        <button type="button"
+                class="btn btn-sm"
+                [class.btn-principal]="item.itemId === itemIdReferencia"
+                [class.btn-outline-secondary]="item.itemId !== itemIdReferencia"
+                [attr.aria-pressed]="item.itemId === itemIdReferencia"
+                [disabled]="carregando"
+                (click)="definirReferencia(item.itemId)">
+          {{ item.itemId === itemIdReferencia
+            ? 'Referência'
+            : 'Definir referência' }}
+        </button>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-danger"
+                aria-label="Remover produto da seleção"
+                [disabled]="carregando"
+                (click)="alternarSelecao(item)">
+          <i class="bi bi-x-lg"></i>
+        </button>
+
+      </div>
+
+      <p class="orientacao">
+        Selecione um registro por estabelecimento.
+        Para criar uma equivalência, selecione exatamente dois produtos.
+        A comparação exige registros com rastreabilidade fiscal.
+      </p>
+
+      <div class="acoes">
+
+        <button type="button"
+                class="btn btn-outline-primary"
+                [disabled]="!podeCriarEquivalencia"
+                (click)="criarEquivalencia()">
+          <i class="bi bi-arrow-left-right"></i>
+          Criar equivalência
+        </button>
+
+        <button type="button"
+                class="btn btn-principal"
+                [disabled]="!podeComparar"
+                (click)="comparar()">
+          <i class="bi bi-graph-up-arrow"></i>
+          Comparar preços
+        </button>
+
+      </div>
+    </div>
+
+    <!-- Lista de produtos -->
+
+    <div class="painel" *ngIf="historico as h">
+
+      <div class="titulo-linha">
+        <h2>Produtos encontrados</h2>
+        <span>{{ h.totalRegistros }} registros</span>
+      </div>
+
+      <div class="estado-vazio" *ngIf="!h.itens.length">
+        <i class="bi bi-search"></i>
+        <p>Nenhum produto encontrado para os filtros informados.</p>
+      </div>
+
+      <div class="table-responsive" *ngIf="h.itens.length">
+
+        <table class="table tabela">
+
+          <thead>
+            <tr>
+              <th>Selecionar</th>
+              <th>Produto</th>
+              <th>Estabelecimento</th>
+              <th>Data</th>
+              <th>Quantidade</th>
+              <th>Preço unitário</th>
+              <th>Valor total</th>
+              <th>Rastreabilidade</th>
+            </tr>
+          </thead>
+
+          <tbody>
+
+            <tr *ngFor="let item of h.itens"
+                [class.linha-selecionada]="estaSelecionado(item.itemId)">
+
+              <td>
+                <input type="checkbox"
+                       class="form-check-input"
+                       [attr.aria-label]="'Selecionar ' + (item.descricao || 'produto')"
+                       [checked]="estaSelecionado(item.itemId)"
+                       [disabled]="!podeSelecionar(item)"
+                       (change)="alternarSelecao(item)">
+              </td>
+
+              <td>
+                <strong>{{ item.descricao || 'Sem descrição' }}</strong>
+                <small>{{ item.identificadorProduto || 'Sem identificador' }}</small>
+              </td>
+
+              <td>
+                {{ item.estabelecimento || 'Não informado' }}
+                <small>{{ item.cnpjEmitente }}</small>
+              </td>
+
+              <td>{{ item.dataEmissao | date:'dd/MM/yyyy' }}</td>
+
+              <td>
+                {{ formatarNumero(item.quantidade) }}
+                {{ item.unidade }}
+              </td>
+
+              <td>{{ formatarMoeda(item.precoUnitario) }}</td>
+
+              <td>{{ formatarMoeda(item.valorTotal) }}</td>
+
+              <td>
+                <span class="selo"
+                      [class.selo-verde]="item.possuiRastreabilidadeFiscal"
+                      [class.selo-amarelo]="!item.possuiRastreabilidadeFiscal">
+                  {{ item.possuiRastreabilidadeFiscal
+                    ? 'Disponível'
+                    : 'Insuficiente' }}
+                </span>
+              </td>
+
+            </tr>
+
+          </tbody>
+
+        </table>
+
+      </div>
+
+      <div class="paginacao" *ngIf="h.totalPaginas > 1">
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="carregando || h.pagina <= 1"
+                (click)="carregarHistorico(h.pagina - 1)">
+          Anterior
+        </button>
+
+        <span>Página {{ h.pagina }} de {{ h.totalPaginas }}</span>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="carregando || h.pagina >= h.totalPaginas"
+                (click)="carregarHistorico(h.pagina + 1)">
+          Próxima
+        </button>
+
+      </div>
+
+    </div>
+
+  </ng-container>
+
+  <!-- ================================================ -->
+  <!-- 2. Equivalências                                 -->
+  <!-- ================================================ -->
+
+  <ng-container *ngIf="aba === 'equivalencias'">
+
+    <div class="painel">
+
+      <h2>Gerenciar equivalências</h2>
+
+      <p class="orientacao">
+        Confirme somente produtos realmente equivalentes.
+        A confirmação registrada será revalidada pelo backend
+        antes de qualquer comparação.
+      </p>
+
+      <div class="acoes">
+
+        <select class="form-select filtro-status"
+                aria-label="Status da equivalência"
+                [(ngModel)]="filtroStatus"
+                [disabled]="carregando">
+          <option value="">Todos os status</option>
+          <option value="pendente">Pendentes</option>
+          <option value="confirmada">Confirmadas</option>
+          <option value="rejeitada">Rejeitadas</option>
+          <option value="revogada">Revogadas</option>
+        </select>
+
+        <button type="button"
+                class="btn btn-principal"
+                [disabled]="carregando"
+                (click)="carregarEquivalencias(1)">
+          <i class="bi bi-search"></i>
+          Consultar
+        </button>
+
+      </div>
+
+    </div>
+
+    <!-- Revisão manual -->
+
+    <div class="painel revisao"
+         *ngIf="equivalenciaEmRevisao as emRevisao">
+
+      <h2>Revisar decisão</h2>
+
+      <div class="par-produtos">
+        <div>
+          <strong>{{ emRevisao.descricaoA }}</strong>
+          <small>{{ emRevisao.identificadorA }}</small>
+        </div>
+
+        <i class="bi bi-arrow-left-right"></i>
+
+        <div>
+          <strong>{{ emRevisao.descricaoB }}</strong>
+          <small>{{ emRevisao.identificadorB }}</small>
+        </div>
+      </div>
+
+      <p>Ação selecionada: <strong>{{ acaoDecisao }}</strong></p>
+
+      <label class="w-100">
+        Justificativa
+        {{ acaoDecisao === 'confirmar' ? '(opcional)' : '(obrigatória)' }}
+
+        <textarea class="form-control"
+                  rows="3"
+                  maxlength="500"
+                  [(ngModel)]="motivoDecisao"
+                  [disabled]="carregando"></textarea>
+      </label>
+
+      <div class="acoes mt-3">
+
+        <button type="button"
+                class="btn btn-principal"
+                [disabled]="!podeRegistrarDecisao"
+                (click)="registrarDecisao()">
+          Registrar decisão
+        </button>
+
+        <button type="button"
+                class="btn btn-outline-secondary"
+                [disabled]="carregando"
+                (click)="cancelarDecisao()">
+          Cancelar
+        </button>
+
+      </div>
+
+    </div>
+
+    <div class="painel" *ngIf="equivalencias as lista">
+
+      <div class="titulo-linha">
+        <h2>Equivalências cadastradas</h2>
+        <span>{{ lista.totalRegistros }} registros</span>
+      </div>
+
+      <div class="estado-vazio"
+           *ngIf="!lista.equivalencias.length">
+        <i class="bi bi-arrow-left-right"></i>
+        <p>Nenhuma equivalência encontrada.</p>
+      </div>
+
+      <article class="equivalencia"
+               *ngFor="let eq of lista.equivalencias">
+
+        <div class="titulo-linha">
+
+          <span class="selo"
+                [class.selo-verde]="eq.status === 'confirmada'"
+                [class.selo-amarelo]="eq.status === 'pendente'"
+                [class.selo-cinza]="eq.status === 'revogada' || eq.status === 'rejeitada'">
+            {{ rotuloStatus(eq.status) }}
+          </span>
+
+          <small>
+            Atualizado em
+            {{ eq.atualizadoEmUtc | date:'dd/MM/yyyy HH:mm' }}
+          </small>
+
+        </div>
+
+        <div class="par-produtos">
+
+          <div>
+            <strong>{{ eq.descricaoA }}</strong>
+            <small>{{ eq.identificadorA }}</small>
+          </div>
+
+          <i class="bi bi-arrow-left-right"></i>
+
+          <div>
+            <strong>{{ eq.descricaoB }}</strong>
+            <small>{{ eq.identificadorB }}</small>
+          </div>
+
+        </div>
+
+        <div class="acoes">
+
+          <button type="button"
+                  class="btn btn-sm btn-outline-success"
+                  *ngIf="eq.status === 'pendente'"
+                  [disabled]="carregando"
+                  (click)="iniciarDecisao(eq, 'confirmar')">
+            Confirmar
+          </button>
+
+          <button type="button"
+                  class="btn btn-sm btn-outline-danger"
+                  *ngIf="eq.status === 'pendente'"
+                  [disabled]="carregando"
+                  (click)="iniciarDecisao(eq, 'rejeitar')">
+            Rejeitar
+          </button>
+
+          <button type="button"
+                  class="btn btn-sm btn-outline-warning"
+                  *ngIf="eq.status === 'confirmada'"
+                  [disabled]="carregando"
+                  (click)="iniciarDecisao(eq, 'revogar')">
+            Revogar
+          </button>
+
+        </div>
+
+      </article>
+
+      <div class="paginacao" *ngIf="lista.totalPaginas > 1">
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="carregando || lista.pagina <= 1"
+                (click)="carregarEquivalencias(lista.pagina - 1)">
+          Anterior
+        </button>
+
+        <span>
+          Página {{ lista.pagina }} de {{ lista.totalPaginas }}
+        </span>
+
+        <button type="button"
+                class="btn btn-sm btn-outline-secondary"
+                [disabled]="carregando || lista.pagina >= lista.totalPaginas"
+                (click)="carregarEquivalencias(lista.pagina + 1)">
+          Próxima
+        </button>
+
+      </div>
+
+    </div>
+
+  </ng-container>
+
+  <!-- ================================================ -->
+  <!-- 3. Comparação                                    -->
+  <!-- ================================================ -->
+
+  <ng-container *ngIf="aba === 'comparacao'">
+
+    <div class="painel">
+
+      <div class="titulo-linha">
+        <h2>Comparação de preços</h2>
+        <button type="button"
+                class="btn btn-sm btn-outline-primary"
+                [disabled]="carregando"
+                (click)="abrirAba('historico')">
+          Voltar ao histórico
+        </button>
+      </div>
+
+      <div class="estado-vazio"
+           *ngIf="!resultado && !carregando && !erro">
+        <i class="bi bi-bar-chart"></i>
+        <p>Selecione produtos no histórico para iniciar uma comparação.</p>
+      </div>
+
+      <button type="button"
+              class="btn btn-principal"
+              *ngIf="podeComparar"
+              (click)="comparar()">
+        <i class="bi bi-arrow-repeat"></i>
+        Analisar comparação
+      </button>
+
+    </div>
+
+    <ng-container *ngIf="resultado as r">
+
+      <div class="alert alert-warning"
+           *ngIf="!r.rankingDisponivel || !r.economiaDisponivel">
+        A análise não disponibilizou todos os resultados.
+        Revise a equivalência e a qualidade dos dados fiscais
+        quando necessário.
+      </div>
+
+      <!-- Resumo de economia -->
+
+      <ng-container *ngIf="r.economiaDisponivel">
+
+        <div class="resumo-economia" *ngIf="r.economia as e">
+
+          <div class="indicador">
+            <span>Valor da compra de referência</span>
+            <strong>{{ formatarMoeda(e.valorCompraReferencia) }}</strong>
+            <small>{{ e.estabelecimentoReferencia }}</small>
+          </div>
+
+          <div class="indicador">
+            <span>Valor estimado da alternativa</span>
+            <strong>{{ formatarMoeda(e.valorCompraEstimado) }}</strong>
+            <small>{{ e.estabelecimentoAlternativo }}</small>
+          </div>
+
+          <div class="indicador economia"
+               *ngIf="e.possuiEconomia">
+            <span>Economia potencial</span>
+            <strong>{{ formatarMoeda(e.economiaPotencial) }}</strong>
+            <small>{{ formatarNumero(e.economiaPercentual) }}%</small>
+          </div>
+
+          <div class="indicador" *ngIf="!e.possuiEconomia">
+            <span>Custo adicional estimado</span>
+            <strong>{{ formatarMoeda(e.custoAdicional) }}</strong>
+            <small>Sem economia identificada</small>
+          </div>
+
+        </div>
+
+      </ng-container>
+
+      <!-- Ranking -->
+
+      <div class="painel" *ngIf="r.rankingDisponivel">
+
+        <div class="titulo-linha">
+          <h2>Ranking de preços históricos</h2>
+          <span>{{ r.totalEstabelecimentos }} estabelecimentos</span>
+        </div>
+
+        <div class="table-responsive">
+
+          <table class="table tabela">
+
+            <thead>
+              <tr>
+                <th>Posição</th>
+                <th>Estabelecimento</th>
+                <th>Produto</th>
+                <th>Preço padronizado</th>
+                <th>Data da compra</th>
+                <th>Idade do preço</th>
+              </tr>
+            </thead>
+
+            <tbody>
+
+              <tr *ngFor="let preco of r.ranking">
+
+                <td>
+                  <span class="posicao"
+                        [class.primeiro]="preco.posicao === 1">
+                    {{ preco.posicao }}º
+                  </span>
+                </td>
+
+                <td>{{ preco.estabelecimento || preco.cnpjEmitente }}</td>
+
+                <td>{{ preco.descricao || 'Sem descrição' }}</td>
+
+                <td>
+                  <strong>
+                    {{ formatarMoeda(preco.precoPadronizado) }}
+                    / {{ preco.unidadeBase }}
+                  </strong>
+                </td>
+
+                <td>{{ preco.dataEmissao | date:'dd/MM/yyyy' }}</td>
+
+                <td>{{ preco.idadePrecoDias }} dia(s)</td>
+
+              </tr>
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      </div>
+
+      <div class="painel aviso-historico">
+
+        <h2>
+          <i class="bi bi-info-circle"></i>
+          Sobre esta análise
+        </h2>
+
+        <ul>
+          <li>Os valores são baseados em compras históricas.</li>
+          <li>Os preços atuais e a disponibilidade não foram verificados.</li>
+          <li>Descontos globais não são considerados pelo motor.</li>
+          <li>A economia é uma estimativa, não uma garantia.</li>
+        </ul>
+
+        <small *ngIf="r.dataReferencia">
+          Data de referência:
+          {{ r.dataReferencia | date:'dd/MM/yyyy' }}
+        </small>
+
+      </div>
+
+    </ng-container>
+
+  </ng-container>
+
+</section>

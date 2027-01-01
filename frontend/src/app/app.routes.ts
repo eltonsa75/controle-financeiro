@@ -21,6 +21,7 @@ export const routes: Routes = [
     children: [
       { path: 'dashboard', loadComponent: () => import('./pages/dashboard/dashboard.component').then(m => m.DashboardComponent) },
       { path: 'compras', loadComponent: () => import('./pages/compras/compras.component').then(m => m.ComprasComponent) },
+      { path: 'inteligencia-precos', loadComponent: () => import('./pages/inteligencia-precos/inteligencia-precos.component').then(m => m.InteligenciaPrecosComponent) },
       { path: 'lista', loadComponent: () => import('./components/lista-lancamentos/lista-lancamentos.component').then(m => m.ListaLancamentosComponent) },
       { path: 'lancamentos', loadComponent: () => import('./pages/lancamentos/lancamentos.component').then(m => m.LancamentosComponent) },
       { path: 'categorias', loadComponent: () => import('./pages/categorias/categorias.component').then(m => m.CategoriasComponent) },
