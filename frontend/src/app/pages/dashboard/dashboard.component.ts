@@ -5,6 +5,10 @@ import { FormsModule } from '@angular/forms';
 import { Chart, registerables } from 'chart.js';
 import ChartDataLabels from 'chartjs-plugin-datalabels';
 
+import { DestroyRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { timer } from 'rxjs';
+
 Chart.register(...registerables, ChartDataLabels);
 
 export interface ItemCaro {
@@ -50,15 +54,22 @@ export class DashboardComponent implements OnInit, AfterViewInit {
 
   urlNota: string = '';
 
-  constructor(private financeiroService: FinanceiroService) {}
+constructor(
+  private financeiroService: FinanceiroService,
+  private readonly destroyRef: DestroyRef
+) {}
 
   ngOnInit(): void {
     this.carregarDadosMensais();
   }
 
-  ngAfterViewInit(): void {
-    setTimeout(() => this.carregarEvolucaoMensal(), 300);
-  }
+ngAfterViewInit(): void {
+  timer(300)
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe(() => {
+      this.carregarEvolucaoMensal();
+    });
+}
 
   getNomeMes(mes: number): string {
     const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
@@ -97,7 +108,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
   }
 
   carregarResumoCard(): void {
-    this.financeiroService.getResumoMensal(this.mesSelecionado, this.anoSelecionado).subscribe({
+    this.financeiroService.getResumoMensal(this.mesSelecionado, this.anoSelecionado).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (resposta: ResumoMensalResponse) => {
         this.totalReceitas = resposta.receitas || 0;
         this.totalDespesas = Math.abs(resposta.despesas || 0);
@@ -113,7 +124,10 @@ export class DashboardComponent implements OnInit, AfterViewInit {
   }
 
   carregarEvolucaoMensal(): void {
-    this.financeiroService.getEvolucaoMensal().subscribe({
+  this.financeiroService
+    .getEvolucaoMensal()
+    .pipe(takeUntilDestroyed(this.destroyRef))
+    .subscribe({
       next: (dados: EvolucaoMensalResponse) => {
         if (!this.canvasEvolucaoRef?.nativeElement || !dados || !dados.meses || dados.meses.length === 0) return;
 
@@ -257,7 +271,7 @@ export class DashboardComponent implements OnInit, AfterViewInit {
   this.mesSelecionado,
   this.anoSelecionado
 
-).subscribe({
+).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (resposta: unknown) => {
         this.categoriasCarregando = false;
         console.log('[Dashboard] Resposta de gastos por categoria:', resposta);
@@ -378,7 +392,7 @@ position: (window.visualViewport?.width ?? window.innerWidth) <= 575
 carregarGraficoMaisCaros(): void {
   this.financeiroService
     .getItensMaisCaros(this.mesSelecionado, this.anoSelecionado)
-    .subscribe({
+    .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (itens: ItemCaro[]) => {
         if (!this.canvasCarosRef?.nativeElement) return;
 
@@ -547,7 +561,7 @@ carregarGraficoMaisCaros(): void {
 
   importarNota(): void {
     if (!this.urlNota) return;
-    this.financeiroService.importarNota(this.urlNota).subscribe({
+    this.financeiroService.importarNota(this.urlNota).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
         this.urlNota = '';
         this.carregarDadosMensais();
